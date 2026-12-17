@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 326">
+<title>家庭机器人在房间内观察到的钥匙移动轨迹</title>
+<defs>
+<pattern id="grid" width="44" height="24" patternUnits="userSpaceOnUse"><path d="m0 0 44 24m0-24L0 24" fill="none" stroke="#cbdaf3" stroke-width=".65"/></pattern>
+<linearGradient id="floor" x2="0" y2="1"><stop stop-color="#eff5ff"/><stop offset="1" stop-color="#fbfdff"/></linearGradient>
+<linearGradient id="wall"><stop stop-color="#c9dcfd"/><stop offset="1" stop-color="#f2f7ff"/></linearGradient>
+<g id="chair" stroke="#688cd6" stroke-linejoin="round" stroke-width="1.2">
+<path d="M0 0 40-22 84 2 44 24Z" fill="#e8f1ff"/>
+<path d="M0 0v17l44 24V24Z" fill="#c1d4fb"/><path d="M84 2v17L44 41V24Z" fill="#a0bff8"/>
+<path d="M31-18v-28l10-6 43 24V2l-9 5V-20Z" fill="#96b7f6"/>
+<path d="m31-46 44 25 9-7-43-24Z" fill="#f9fcff"/><path d="M31-46v29L75 7v-28Z" fill="#d3e4ff"/>
+</g>
+<g id="pot" stroke-linejoin="round" stroke="#5278c8" stroke-width="1.1">
+<path fill="#b9cef7" d="M-13-25l3 23q10 6 20 0l3-23Z"/><ellipse cy="-25" rx="13" ry="6" fill="#f7fbff"/>
+<path fill="#8fb7fc" d="M0-26Q-30-40-20-54-5-51 0-26M0-26Q1-58 17-61 27-39 0-26M0-26Q-17-65-6-73 6-70 0-26Z"/>
+</g>
+</defs>
+<path d="m26 171 245-134 262 144v10L288 325 26 181Z" fill="#b1cbfe" stroke="#88a9ee"/>
+<path d="m26 171 245-134 262 144L288 315Z" fill="url(#floor)"/>
+<path d="m26 171 245-134 262 144L288 315Z" fill="url(#grid)" stroke="#89a7e9"/>
+<g stroke="#9ab7ee" stroke-linejoin="round">
+<path d="M26 171V138l71-39v34Zm124-68V70l121-66v33Z" fill="#b9d0f8"/>
+<path d="M271 4v33l262 144v-33Z" fill="url(#wall)"/>
+<path d="m26 138 71-39 6 3-71 40Zm124-68L271 4l262 144-6 3L271 11 156 73Z" fill="white"/>
+<path d="m32 142 71-40v28l-71 38Zm124-69 115-62v26l-115 63Z" fill="#d9e8ff"/>
+<path d="M527 151v27l6 3v-33Z" fill="#b6cefc"/>
+<path d="M168 193 300 120 470 211 336 284Z" fill="#e1edff"/>
+<path d="M178 193 300 126 459 211 336 278Z" fill="none"/>
+</g>
+<g transform="translate(273 108)"><use href="#chair"/><use href="#chair" x="44" y="24"/><use href="#chair" x="88" y="48"/></g>
+<use href="#pot" x="226" y="98"/><use href="#pot" x="466" y="193"/>
+<g stroke="#678fd9" stroke-linejoin="round" stroke-width="1.2">
+<path d="m254 181 58-32 86 47-58 32Z" fill="white"/>
+<path d="M254 181v9l86 47v-9Z" fill="#ccdefe"/><path d="M340 228v9l58-32v-9Z" fill="#9bbcf8"/>
+<path d="M266 197v14l5 3v-14Zm67 37v15l6 3v-15Zm53-22v14l6-3v-15Z" fill="#95b5f4"/>
+<path d="M64 164 122 132 163 154 105 186Z" fill="white"/><path d="m64 164 41 22v19l-41-22Z" fill="#c3dafe"/><path d="m105 186 58-32v19l-58 32Z" fill="#98bbf7"/>
+</g>
+<path d="M111 158Q187 195 206 210T266 213L323 184" stroke="#3065e4" fill="none" stroke-width="2.5" stroke-dasharray="5 5"/>
+<g fill="white" stroke="#2358e9" stroke-width="2.5"><circle cx="111" cy="158" r="5"/><circle cx="206" cy="210" r="5"/><circle cx="323" cy="184" r="5"/></g>
+<g transform="translate(264 262)" stroke="#537ccc" stroke-width="1.5">
+<ellipse cy="5" rx="26" ry="13" fill="#b8d0fb" stroke="none"/>
+<path d="M-25-8v10a25 13 0 0 0 50 0V-8" fill="#88acf2"/><ellipse cy="-8" rx="25" ry="13" fill="white"/>
+<ellipse cy="-10" rx="11" ry="6" fill="#d2e4ff"/><path d="M-18-1v9l8 3V2Z" fill="#2555ca"/>
+</g>
+</svg>
