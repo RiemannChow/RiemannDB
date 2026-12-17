@@ -1,0 +1,51 @@
+# RiemannDB
+
+**给机器人和端侧智能体的本地记忆数据库。** 将图像、音频、文本和传感器观测写进同一个 SQLite 文件，按描述、向量、时间和三维位置联合检索。许可证为 Apache-2.0。
+
+[官方文档](https://riemannchow.github.io/RiemannDB/) · [架构设计](https://riemannchow.github.io/RiemannDB/#architecture) · [完整示例](examples/home_robot.py) · [测试](tests/test_memory.py)
+
+## 在本机运行
+
+需要 Python 3.10+，以及启用了 FTS5 和 R*Tree 的 SQLite。无需模型、服务进程或第三方运行时依赖。支持 Linux、macOS 等可运行 Python 的主控环境，尚未面向裸机 MCU。
+
+```bash
+git clone https://github.com/RiemannChow/RiemannDB.git
+cd RiemannDB
+python3 -m examples.home_robot
+python3 -m unittest discover -v
+```
+
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.1.0-py3-none-any.whl`。
+
+```python
+from riemanndb import MemoryDB
+
+with MemoryDB("robot.db") as db:
+    db.remember("钥匙在玄关", fact="keys.location", observed_at=100)
+    db.remember("钥匙在客厅茶几上", fact="keys.location", observed_at=120,
+                position=(2, 1, 0.6), vector=[1, 0.2, 0], space="demo")
+    hits = db.search("钥匙", since=110, until=130, near=(2, 1, 0.5),
+                     radius=0.5, vector=[1, 0, 0], space="demo")
+    print(hits[0].text)  # 钥匙在客厅茶几上
+```
+
+示例使用模拟时间和向量。实际部署时，传入 Unix 秒、同一地图坐标系下的位置，以及本地编码器输出的向量。按模型与版本区分 `space`。RiemannDB 不生成描述或向量，也不会上传数据。
+
+## v0.1.0 的六项能力
+
+| 能力 | 行为 |
+| --- | --- |
+| 多模态检索 | 每条记录有描述，可带一份二进制附件、JSON 元数据和向量。用 `episode` 关联同一事件。FTS5 按中文单字及其他语言词元匹配短语，同空间向量按余弦检索。 |
+| 重要性与遗忘 | 重要性、置信度、命中次数和时间衰减决定记忆强度。默认检索会强化命中项，观察分析可用 `reinforce=False`。过期即不可见，写入或 `maintain()` 时清理。 |
+| 时空查询 | R*Tree 包围盒初筛，三维欧氏距离精筛。与 `frame`、时间闭区间和其他条件取交集。 |
+| 冲突处理 | 相同 `fact` 仅一条当前值，依次比较观测时间、置信度和写入 ID，较大者胜出。用 `history=True` 查看仍保留的旧版。 |
+| 离线运行 | 单文件持久化，每个线程单独连接，写入、索引和淘汰共用 SQLite 事务。 |
+| 长期压缩 | 冷数据的附件按收益做 zlib 无损压缩，向量从 float32 有损量化成 int8。预算紧张时先压缩，再淘汰历史和低强度记录。 |
+
+## 容量和运行边界
+
+首次创建时可传入 `Policy(budget_bytes=64*1024*1024, half_life_s=2592000, cold_after_s=604800, forget_below=0.02)`。策略随库持久化，重开时省略即可。年龄从入库或最近强化开始计算，观测时间用于查询和冲突排序。固定记录 `pinned=True` 可防止自动删除，仍可被压缩、被新版替代或手动删除。写入无法满足预算时抛出 `CapacityError` 并回滚。
+
+预算统计每条记录 128 字节固定估算、UTF-8 字段、向量和附件，排除 SQLite 页、日志和二级索引。预留磁盘余量，空闲且有临时空间时可用 `compact()` 回收闲置页。删除不等同于安全擦除。数据库文件未加密，请按设备的隐私要求配置文件权限与磁盘加密。
+
+当前对过滤后的向量做线性扫描，适用于单机有限规模数据。没有后台定时线程，空闲期可由应用主动调用 `maintain()`。写入和维护应放在非实时工作线程中。更多用法见[接口说明](https://riemannchow.github.io/RiemannDB/#api)。
