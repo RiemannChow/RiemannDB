@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 574" font-family="system-ui, sans-serif" text-anchor="middle">
+<title>RiemannDB 单设备架构</title>
+<desc>本地感知和规划模块调用 Python API。观测写入、冲突决策、索引检索和保留策略共享同一 SQLite 事务边界，附件按 ID 读取。</desc>
+<defs>
+  <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto-start-reverse"><path d="M0 0 7 3.5 0 7" fill="#8d958a"/></marker>
+</defs>
+<rect x="1" y="1" width="958" height="572" rx="20" fill="#f8f9f4" stroke="#d7dbd4"/>
+<rect x="30" y="140" width="900" height="402" rx="16" fill="#f0f1eb" stroke="#b2b6ad" stroke-dasharray="5 5"/>
+<g font-size="15" fill="#4c5247" font-weight="600" text-anchor="start" letter-spacing="1">
+<text x="50" y="43">设备应用 · 调用方</text><text x="50" y="170">RIEMANNDB · 同一进程</text>
+</g>
+<g fill="#fff" stroke="#d0d6cd">
+<rect x="50" y="60" width="268" height="52" rx="7"/>
+<rect x="346" y="60" width="268" height="52" rx="7"/>
+<rect x="642" y="60" width="268" height="52" rx="7"/>
+<rect x="50" y="303" width="268" height="84" rx="7"/>
+<rect x="346" y="303" width="268" height="84" rx="7"/>
+<rect x="642" y="303" width="268" height="84" rx="7"/>
+</g>
+<g fill="none" stroke="#8d958a" stroke-width="2" marker-end="url(#arrow)">
+<path d="M184 112v18H320v57"/>
+<path d="M480 112v75"/>
+<path d="M776 112v18H640v57" marker-start="url(#arrow)"/>
+<path d="M184 253v46"/><path d="M480 253v46" marker-start="url(#arrow)"/><path d="M776 253v46"/>
+<path d="M184 387v43"/><path d="M480 387v43" marker-start="url(#arrow)"/><path d="M776 387v43" marker-start="url(#arrow)"/>
+</g>
+<g fill="#232723" font-size="19" font-weight="600">
+<text x="184" y="93">摄像头 / 麦克风 / 传感器</text>
+<text x="480" y="93">本地编码器 / 定位模块</text>
+<text x="776" y="93">智能体 / 任务规划器</text>
+<text x="184" y="337">写入与版本管理</text><text x="480" y="337">检索与排序</text><text x="776" y="337">记忆维护</text>
+</g>
+<g fill="#51594e" font-size="16">
+<text x="184" y="366">校验 · 事实冲突 · 事件关联</text><text x="480" y="366">条件求交 · 距离 · 余弦</text><text x="776" y="366">强化 · 量化 · 过期淘汰</text>
+</g>
+<rect x="50" y="191" width="860" height="62" rx="7" fill="#b23a0d"/>
+<text x="480" y="229" font-family="monospace" font-size="19" fill="#fff">Python API   /   remember()   search()   read_payload()   maintain()</text>
+<rect x="50" y="434" width="860" height="86" rx="7" fill="#1d221d"/>
+<text x="480" y="469" fill="white" font-weight="600" font-size="20">SQLite · 本地文件与事务</text>
+<text x="480" y="498" fill="#dae1d6" font-size="17">观测记录与向量　 /　 FTS5 文本　 /　 R*Tree 坐标　 /　 时间索引　 /　 附件</text>
+</svg>

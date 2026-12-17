@@ -1,12 +1,20 @@
-# RiemannDB
+[![RiemannDB — Local memory for robots](docs/banner.png)](https://riemannchow.github.io/RiemannDB/)
 
-**给机器人和端侧智能体的本地记忆数据库。** 将图像、音频、文本和传感器观测写进同一个 SQLite 文件，按描述、向量、时间和三维位置联合检索。许可证为 Apache-2.0。
+**English** · [简体中文](README.zh-CN.md)
 
-[官方文档](https://riemannchow.github.io/RiemannDB/) · [架构设计](https://riemannchow.github.io/RiemannDB/#architecture) · [完整示例](examples/home_robot.py) · [测试](tests/test_memory.py)
+**Local memory for robots and embodied agents.** Store camera frames, audio, text and sensor observations in a single SQLite database. Search by description, embedding, time and 3D position from Python, entirely on the device.
 
-## 在本机运行
+[Docs](https://riemannchow.github.io/RiemannDB/) · [Architecture](https://riemannchow.github.io/RiemannDB/#architecture) · [Python API](https://riemannchow.github.io/RiemannDB/#api) · [Example](examples/home_robot.py) · [Tests](tests/test_memory.py)
 
-需要 Python 3.10+，以及启用了 FTS5 和 R*Tree 的 SQLite。无需模型、服务进程或第三方运行时依赖。支持 Linux、macOS 等可运行 Python 的主控环境，尚未面向裸机 MCU。
+## Where did the robot last see the keys?
+
+The camera reports the front door, then the coffee table. A delayed observation from the hallway arrives last. RiemannDB uses the observation time to keep the coffee table current. Ask for the history of the same fact to recover all three locations.
+
+[Explore the replay](https://riemannchow.github.io/RiemannDB/#replay) · [Connect a camera or microphone](https://riemannchow.github.io/RiemannDB/#integration)
+
+## Run locally
+
+Use Python 3.10+ with SQLite built with FTS5 and R*Tree. The example uses the standard library, synthetic media and sample vectors. It runs without a server, network connection or model download.
 
 ```bash
 git clone https://github.com/RiemannChow/RiemannDB.git
@@ -15,37 +23,45 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.1.0-py3-none-any.whl`。
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.1.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
 
 with MemoryDB("robot.db") as db:
-    db.remember("钥匙在玄关", fact="keys.location", observed_at=100)
-    db.remember("钥匙在客厅茶几上", fact="keys.location", observed_at=120,
+    db.remember("Keys by the front door", fact="keys.location", observed_at=100)
+    db.remember("Keys on the coffee table", fact="keys.location", observed_at=120,
                 position=(2, 1, 0.6), vector=[1, 0.2, 0], space="demo")
-    hits = db.search("钥匙", since=110, until=130, near=(2, 1, 0.5),
+    hits = db.search("keys", since=110, until=130, near=(2, 1, 0.5),
                      radius=0.5, vector=[1, 0, 0], space="demo")
-    print(hits[0].text)  # 钥匙在客厅茶几上
+    print(hits[0].text)  # Keys on the coffee table
 ```
 
-示例使用模拟时间和向量。实际部署时，传入 Unix 秒、同一地图坐标系下的位置，以及本地编码器输出的向量。按模型与版本区分 `space`。RiemannDB 不生成描述或向量，也不会上传数据。
+Replace the example times with Unix seconds and supply coordinates in a shared frame. Your application generates captions and embeddings. Use a separate `space` for each model and version.
 
-## v0.1.0 的六项能力
+## How it works
 
-| 能力 | 行为 |
+| Capability | Behavior in v0.1.0 |
 | --- | --- |
-| 多模态检索 | 每条记录有描述，可带一份二进制附件、JSON 元数据和向量。用 `episode` 关联同一事件。FTS5 按中文单字及其他语言词元匹配短语，同空间向量按余弦检索。 |
-| 重要性与遗忘 | 重要性、置信度、命中次数和时间衰减决定记忆强度。默认检索会强化命中项，观察分析可用 `reinforce=False`。过期即不可见，写入或 `maintain()` 时清理。 |
-| 时空查询 | R*Tree 包围盒初筛，三维欧氏距离精筛。与 `frame`、时间闭区间和其他条件取交集。 |
-| 冲突处理 | 相同 `fact` 仅一条当前值，依次比较观测时间、置信度和写入 ID，较大者胜出。用 `history=True` 查看仍保留的旧版。 |
-| 离线运行 | 单文件持久化，每个线程单独连接，写入、索引和淘汰共用 SQLite 事务。 |
-| 长期压缩 | 冷数据的附件按收益做 zlib 无损压缩，向量从 float32 有损量化成 int8。预算紧张时先压缩，再淘汰历史和低强度记录。 |
+| Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
+| Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |
+| Space and time | An R*Tree box filter and exact 3D distance check intersect with the coordinate frame, inclusive time interval and other predicates. |
+| Conflicts | A single winner per `fact` is selected by observation time, then confidence, then ID. Use `history=True` to include retained older versions. |
+| Offline operation | Use one connection per thread. Writes, index updates and evictions share a SQLite transaction. |
+| Compression | Cold vectors are quantized from float32 to int8. Payloads use lossless zlib when smaller. Capacity pressure triggers compression before eviction. |
 
-## 容量和运行边界
+![Application, Python API, write and retrieval paths, maintenance and SQLite](docs/architecture.svg)
 
-首次创建时可传入 `Policy(budget_bytes=64*1024*1024, half_life_s=2592000, cold_after_s=604800, forget_below=0.02)`。策略随库持久化，重开时省略即可。年龄从入库或最近强化开始计算，观测时间用于查询和冲突排序。固定记录 `pinned=True` 可防止自动删除，仍可被压缩、被新版替代或手动删除。写入无法满足预算时抛出 `CapacityError` 并回滚。
+## Storage and limits
 
-预算统计每条记录 128 字节固定估算、UTF-8 字段、向量和附件，排除 SQLite 页、日志和二级索引。预留磁盘余量，空闲且有临时空间时可用 `compact()` 回收闲置页。删除不等同于安全擦除。数据库文件未加密，请按设备的隐私要求配置文件权限与磁盘加密。
+A new database defaults to `Policy(budget_bytes=64*1024*1024, half_life_s=2592000, cold_after_s=604800, forget_below=0.02)`. Settings persist across connections. Age starts at ingestion or the last reinforcement. Observation time determines ordering for conflicts and time filters. Pinned records resist automatic eviction, but can be compressed, superseded or explicitly deleted. An unsustainable write raises `CapacityError` and rolls back.
 
-当前对过滤后的向量做线性扫描，适用于单机有限规模数据。没有后台定时线程，空闲期可由应用主动调用 `maintain()`。写入和维护应放在非实时工作线程中。更多用法见[接口说明](https://riemannchow.github.io/RiemannDB/#api)。
+The budget counts 128 estimated bytes per record plus UTF-8 fields, vectors and media. SQLite pages, indexes, journals and temporary files require additional disk space. Run `compact()` when idle and with scratch space available. Deletion does not guarantee secure erasure. Protect the unencrypted file with OS permissions and disk encryption as needed.
+
+Vector search scans filtered candidates. Run writes and `maintain()` outside real-time control loops. There is no background scheduler. Target a Python-capable controller or companion computer. Bare-metal MCUs are outside the current scope.
+
+## Documentation
+
+Edit `docs/index.html` and `docs/zh/index.html` together. Both pages share CSS and JavaScript and require no build. Run `python3 -m unittest discover -v` to check examples, anchors and assets. After committing changes to main, publish the static site with `git subtree push --prefix docs origin gh-pages`.
+
+[Apache License 2.0](LICENSE)

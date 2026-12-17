@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 326">
-<title>家庭机器人在房间内观察到的钥匙移动轨迹</title>
+<title>Three key locations observed by a home robot / 家庭机器人观察到的钥匙移动轨迹</title>
 <defs>
 <pattern id="grid" width="44" height="24" patternUnits="userSpaceOnUse"><path d="m0 0 44 24m0-24L0 24" fill="none" stroke="#cbdaf3" stroke-width=".65"/></pattern>
 <linearGradient id="floor" x2="0" y2="1"><stop stop-color="#eff5ff"/><stop offset="1" stop-color="#fbfdff"/></linearGradient>

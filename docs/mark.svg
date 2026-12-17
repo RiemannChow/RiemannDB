@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
-<rect width="40" height="40" rx="11" fill="#2254ed"/>
-<path d="M8 15 20 8l12 7-12 7Z" stroke="#fff" fill="#fff" stroke-linejoin="round" stroke-width="2"/>
-<path d="m8 21 12 7 12-7M8 27l12 7 12-7" stroke="#fff" stroke-linejoin="round" stroke-linecap="round" stroke-width="2.3"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+<title>RiemannDB</title>
+<path fill="#161915" d="M2 24.5 20 34.8 38 24.5V30L20 40 2 30zm0-9.9L20 25l18-10.4v5.6L20 30.4 2 20.2Z"/>
+<path fill="#ff571b" d="M20 0 38 10.1 20 20.4 2 10.1Z"/>
 </svg>
