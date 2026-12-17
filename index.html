@@ -1,133 +1,192 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RiemannDB · 具身智能的本地记忆数据库</title>
-<meta name="description" content="为机器人与智能硬件设计的本地多模态记忆数据库。了解 RiemannDB 的架构、时空查询、冲突处理、压缩遗忘策略和 Python SDK 接入。">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RiemannDB — Local memory for robots</title>
+<meta name="description" content="An embedded Python database for robot perception. Recall images, sound and sensor observations by time, place and meaning. Runs entirely on your device.">
+<meta property="og:title" content="RiemannDB — Local memory for robots">
+<meta property="og:description" content="An embedded Python database for robot perception. Recall images, sound and sensor observations by time, place and meaning. Runs entirely on your device.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://riemannchow.github.io/RiemannDB/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://riemannchow.github.io/RiemannDB/">
+<link rel="alternate" hreflang="en" href="https://riemannchow.github.io/RiemannDB/">
+<link rel="alternate" hreflang="zh-CN" href="https://riemannchow.github.io/RiemannDB/zh/">
+<link rel="alternate" hreflang="x-default" href="https://riemannchow.github.io/RiemannDB/">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
-<script src="app.js" defer></script>
+<script defer src="room.js"></script>
+<script defer src="app.js"></script>
 </head>
 <body id="top">
-<header><nav class="wrap" aria-label="主导航">
-  <a class="brand" href="#top"><img src="mark.svg" alt="" width="31" height="31">RiemannDB</a>
-  <div class="links"><a href="#start">快速接入</a><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#api">API</a></div>
-  <a class="github" href="https://github.com/RiemannChow/RiemannDB">GitHub <span aria-hidden="true">↗</span></a>
-</nav></header>
+<a class="skip" href="#start">Skip to docs</a>
+<header>
+<nav class="wrap" aria-label="Main navigation">
+  <a href="#top" class="brand"><img src="mark.svg" alt="" width="31" height="31">RiemannDB</a>
+  <div class="navlinks"><a href="#start">Quickstart</a><a href="#architecture">Architecture</a><a href="#api">Python API</a></div>
+  <div class="tools">
+    <button id="search" aria-label="Search docs" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15.5 15.5 5.5 5.5"/></svg>
+      <span>Search docs</span><kbd>⌘ K</kbd>
+    </button>
+    <a href="zh/index.html" class="language" hreflang="zh-CN" lang="zh-CN" aria-label="切换到简体中文">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4" ry="9.5"/><path d="M3 12h18"/></svg>中文</a>
+    <a class="github" href="https://github.com/RiemannChow/RiemannDB" aria-label="GitHub">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .6A11.6 11.6 0 0 0 8.33 23.2c.58.1.8-.25.8-.56v-2.2c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.09-.71.09-.71 1.17.08 1.78 1.2 1.78 1.2 1.05 1.79 2.75 1.28 3.42.98.11-.76.42-1.28.75-1.58-2.59-.29-5.32-1.29-5.32-5.78 0-1.27.46-2.33 1.2-3.14-.12-.3-.52-1.5.12-3.09 0 0 .98-.31 3.2 1.2a11 11 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.59.24 2.79.12 3.09.74.81 1.2 1.87 1.2 3.14 0 4.5-2.74 5.48-5.34 5.77.42.36.79 1.07.79 2.15v3.25c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .6Z"/></svg></a>
+    <button id="menu" aria-label="Table of contents" aria-expanded="false" aria-controls="chapters"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+  </div>
+  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#api">Python API</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
+</nav>
+<div id="progress"></div>
+</header>
 <main>
-<section class="hero wrap">
-  <div>
-    <div class="eyebrow"><i></i> RiemannDB <span>v0.1.0</span></div>
-    <h1>具身智能的<br><em>本地记忆数据库</em></h1>
-    <p>让机器人记住看过的画面、听到的声音和物体的位置。用一次查询，找回特定时间、地点的观测。所有数据都留在设备上。</p>
-    <div class="actions"><a class="primary" href="#start">开始接入　→</a><a href="#architecture">查看架构</a></div>
-    <div class="platform">Python 3.10+ <b>·</b> SQLite <b>·</b> Apache 2.0</div>
+<div class="intro">
+<section class="wrap hero">
+  <div class="pitch">
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.1.0</div>
+    <h1>Local memory<br>for robots<em>.</em></h1>
+    <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
+    <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
+    <div class="spec">Python 3.10+ <i></i> SQLite <i></i> Apache 2.0</div>
   </div>
   <figure class="demo">
-    <figcaption><span>记忆回放 <small>模拟数据</small></span><code>keys.location</code></figcaption>
+    <figcaption><span>01 &nbsp;/&nbsp; Memory replay</span><span>Simulated</span></figcaption>
     <div class="map">
-      <img src="scene.svg" alt="玄关、过道和茶几上的三次观测，由虚线连接" width="560" height="326">
-      <span class="marker" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 28 28" fill="none" stroke="white" stroke-width="2.7" stroke-linecap="round"><circle cx="18" cy="10" r="5"/><path d="M14 14 5 23m3-3 3 3m0-6 2 2"/></svg></span>
+      <canvas id="room" width="660" height="410" aria-label="A robot tracks keys from the front door through the hallway to a coffee table." role="img"></canvas>
+      <button class="pin" data-index="0" aria-label="Front door" aria-pressed="false"><span>Front door</span></button><button class="pin" data-index="1" aria-label="Hallway" aria-pressed="false"><span>Hallway</span></button><button class="pin" data-index="2" aria-label="Coffee table" aria-pressed="true"><span>Coffee table</span></button>
+      <div class="axes" aria-hidden="true"><svg width="60" height="58" viewBox="0 0 60 58"><path d="M29 10v26L8 47m21-11 21 11" stroke="currentColor" fill="none"/><circle cx="29" cy="36" r="2" fill="#ff571b"/><text x="26" y="8">Z</text><text x="50" y="54">X</text><text x="1" y="54">Y</text></svg></div>
     </div>
-    <div class="timeline" aria-label="选择观测时间">
-      <button aria-pressed="false"><time>09:41:20</time>玄关</button>
-      <button aria-pressed="false"><time>09:41:40</time>过道</button>
-      <button aria-pressed="true"><time>09:41:50</time>客厅茶几</button>
+    <div class="player"><button id="play" aria-label="Play replay"><svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 2 14 8 4 14Z"/></svg></button>
+      <div class="timeline" role="group" aria-label="Choose an observation"><button data-index="0" aria-pressed="false"><time>09:41:20</time><span>Front door</span></button><button data-index="1" aria-pressed="false"><time>09:41:40</time><span>Hallway</span></button><button data-index="2" aria-pressed="true"><time>09:41:50</time><span>Coffee table</span></button></div>
     </div>
-    <output aria-live="polite"><span id="state">当前</span><span id="observation">钥匙在客厅茶几上</span></output>
+    <output class="sr" aria-live="polite"></output>
   </figure>
 </section>
+</div>
 <div class="docs wrap">
-  <aside><div>
-    <strong>开发者文档</strong>
-    <a href="#start">01　快速接入</a>
-    <a href="#architecture">02　整体架构</a>
-    <a href="#design">03　核心设计</a>
-    <a href="#integration">04　设备集成</a>
-    <a href="#api">05　API 参考</a>
-    <a href="#limits">06　部署边界</a>
-  </div></aside>
-  <article>
-    <section id="start">
-      <div class="label">01 / QUICKSTART</div>
-      <h2>快速接入</h2>
-      <p>在机器人主控或开发机上准备 Python 3.10 及以上版本，确认 SQLite 已启用 FTS5 和 R*Tree。源码示例只使用标准库，无需下载模型。</p>
-      <h3>运行家庭机器人示例</h3>
-      <pre><code>git clone https://github.com/RiemannChow/RiemannDB.git
+<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#api">Python API</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
+<article>
+<section id="start">
+<div class="kicker">Guide &nbsp;/&nbsp; 01</div>
+<h2>Quickstart</h2>
+<p>Run your first memory query with Python 3.10+ and SQLite with FTS5 and R*Tree enabled. The example uses only the Python standard library.</p>
+<h3>Run the home robot example</h3>
+<pre><code>git clone https://github.com/RiemannChow/RiemannDB.git
 cd RiemannDB
 python3 -m examples.home_robot
 python3 -m unittest discover -v</code></pre>
-      <p><a href="https://github.com/RiemannChow/RiemannDB/blob/main/examples/home_robot.py">完整示例 ↗</a> 先记录玄关和客厅的观测，再收到一条延迟到达的过道记录。你会看到当前位置仍为客厅茶几，历史中保留三条记录。示例还会验证压缩后重新打开数据库可以读回原图。</p>
-      <h3>在自己的项目里使用</h3>
-      <p>在仓库根目录、已激活的虚拟环境中安装。也可以在开发机上构建 wheel，复制到离线设备后按文件名安装。</p>
-      <pre><code>python -m pip install .</code></pre>
-      <pre><code># 开发机
+<p>The <a href="https://github.com/RiemannChow/RiemannDB/blob/main/examples/home_robot.py">example ↗</a> simulates a camera frame, an audio clip and a late observation. Expect the coffee table to remain current, three locations in history and the original image to survive compression and a restart.</p>
+<h3>Install in your own project</h3>
+<p>Activate your virtual environment and install from the repository root.</p>
+<pre><code>python -m pip install .</code></pre>
+<p>For an offline controller, build a wheel on a development machine and transfer it to the device.</p>
+<pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
-# 设备端，进入复制来的 wheel 所在目录
+# Device, in the directory containing the wheel
 python -m pip install --no-index riemanndb-0.1.0-py3-none-any.whl</code></pre>
-      <h3>写入并找回第一条记忆</h3>
-      <pre><code class="python">from riemanndb import MemoryDB
+<h3>Write and recall an observation</h3>
+<pre><code class="python">from riemanndb import MemoryDB
 
 with MemoryDB("robot.db") as db:
-    db.remember("钥匙在玄关", fact="keys.location", observed_at=100)
-    db.remember("钥匙在客厅茶几上", fact="keys.location",
+    db.remember("Keys by the front door", fact="keys.location", observed_at=100)
+    db.remember("Keys on the coffee table", fact="keys.location",
                 position=(2, 1, 0.6), observed_at=120,
                 vector=[1, 0.2, 0], space="demo")
 
-    hits = db.search("钥匙", near=(2, 1, 0.5), radius=0.5,
+    hits = db.search("keys", near=(2, 1, 0.5), radius=0.5,
                      since=110, until=130,
                      vector=[1, 0, 0], space="demo")
-    print(hits[0].text)  # 钥匙在客厅茶几上</code></pre>
-      <p>时间和向量为演示值。真实设备用 Unix 秒和本地编码器输出。首次打开会创建数据库，重复执行会追加观测。</p>
-    </section>
-    <section id="architecture">
-      <div class="label">02 / ARCHITECTURE</div>
-      <h2>整体架构</h2>
-      <p>应用负责感知、定位和决策。RiemannDB 在同一进程内管理观测、索引、历史版本和存储预算。设备只需要一个本地文件路径。</p>
-      <a class="diagram" href="architecture.svg"><img src="architecture.svg" alt="本地感知与任务规划器调用 Python API，写入、检索和记忆维护共享底层 SQLite 事务与索引" width="960" height="574"></a>
-      <a href="architecture.svg">打开完整架构图 ↗</a>
-      <h3>一条观测的读写路径</h3>
-      <ol>
-        <li><b>写入</b>　检查向量维度和坐标，按事实键决出当前版本。记录、全文索引、空间索引与附件使用同一 ID。</li>
-        <li><b>检索</b>　组合文本、时间、坐标和属性条件，对候选做球形距离复核与余弦排序。只返回前 K 条，二进制内容按需读取。</li>
-        <li><b>维护</b>　每次写入同步清理过期记录、压缩冷数据并检查容量。写入失败时，索引、旧版状态和淘汰操作一起回滚。</li>
-      </ol>
-    </section>
-    <section id="design">
-      <div class="label">03 / DESIGN</div>
-      <h2>六项核心设计</h2>
-      <h3>多模态记忆共用一套索引</h3>
-      <p>每条观测需要文字描述，可携带一个二进制附件、一组向量和 JSON 元数据。用 <code>episode</code> 关联同一事件的多个模态。FTS5 支持中文逐字短语和其他语言的词元短语。查询文本按字面匹配，不解析全文查询表达式。</p>
-      <p><code>space</code> 标识编码器和版本，首次写入决定维数。只有映射到同一语义空间的向量才能相互检索。用图搜文时，需要应用提供对齐的图像和文本编码器。</p>
-      <h3>重要性评估与自动遗忘</h3>
-      <p>初始强度来自重要性 I 和置信度 C，两者均为 0 到 1。默认检索会强化返回的记录，命中次数 H 带来的增益逐渐减小。时间从入库或上次强化算起，避免导入旧观测时立即丢失。</p>
-      <div class="formula"><code>B = min(1, 0.10 + 0.55 I + 0.20 C + 0.05 log₂(1 + H))<br>S = B × 2<sup>−经过秒数 / 半衰期</sup></code></div>
-      <p>无向量时按 S 排序。有向量时得分为 <code>0.8 × (1 + 余弦) / 2 + 0.2 × S</code>。同分时优先选择观测较新、ID 较大的记录。到期记录立即对查询隐藏，下次写入或维护时删除。</p>
-      <h3>空间与时间联合查询</h3>
-      <p>时间和三维半径均包含边界。R*Tree 先用包围盒缩小范围，再按原始坐标计算欧氏距离。查询只匹配同一 <code>frame</code> 的有坐标记录。建议统一用米，位置不确定时省略坐标。</p>
-      <h3>新旧记忆冲突</h3>
-      <p>用单值事实键，如 <code>home/keys.location</code>，标记互斥观测。比较顺序为观测时间、置信度、写入 ID，依次取较大者。旧记录仍可查。删除或遗忘当前值后不会把旧值自动恢复为真。</p>
-      <pre><code class="python">from riemanndb import MemoryDB
+    print(hits[0].text)  # Keys on the coffee table</code></pre>
+<p>Replace the sample times and vectors with Unix seconds and local encoder outputs. The first run creates the file. Each later run appends observations.</p>
+</section>
+<section id="replay">
+<div class="kicker">Guide &nbsp;/&nbsp; 02</div>
+<h2>Where were the keys?</h2>
+<p>The robot saw the keys three times. The hallway packet arrived after the coffee table packet. Pick an observation in the map or below to see the time filter and the matching row.</p>
+<div class="trace">
+<div class="choices" role="group" aria-label="Observation">
+<button data-index="0" aria-pressed="false">Front door</button>
+<button data-index="1" aria-pressed="false">Hallway</button>
+<button data-index="2" aria-pressed="true">Coffee table</button>
+</div>
+<div class="example-output" aria-live="polite"><code id="statement">db.search(fact="keys.location", since=50, until=50, history=True, reinforce=False)</code>
+<div><b id="flag">Current</b><span id="returned">Keys on the coffee table</span></div></div>
+</div>
+<p>This preview uses the seconds within the illustrated minute as sample timestamps. Run the full Python example to inspect the result. Only the latest observation is current. A normal query omits older versions, even when filtered to an earlier time.</p>
+<pre><code class="python">from riemanndb import MemoryDB
 
 with MemoryDB(":memory:") as db:
-    db.remember("茶几", fact="keys.location", observed_at=50)
-    db.remember("过道", fact="keys.location", observed_at=40)
-    print(db.search(fact="keys.location")[0].text)  # 茶几
+    fact = "keys.location"
+    db.remember("Keys by the front door", fact=fact, observed_at=20)
+    db.remember("Keys on the coffee table", fact=fact, observed_at=50)
+    db.remember("Keys in the hallway", fact=fact, observed_at=40)
+
+    for second in (20, 40, 50):
+        row = db.search(fact=fact, since=second, until=second,
+                        history=True, reinforce=False)[0]
+        print(second, row.text, row.current)</code></pre>
+</section>
+<section id="architecture">
+<div class="kicker">Guide &nbsp;/&nbsp; 03</div>
+<h2>System architecture</h2>
+<p>Your application handles perception, localization and decisions. RiemannDB runs in the same process and manages the observations, indexes, version history and storage budget.</p>
+<a class="diagram" href="architecture.svg"><img src="architecture.svg" alt="Sensors, encoders and planners call the Python API. Writes, retrieval and maintenance share SQLite storage." width="960" height="574"></a>
+<a href="architecture.svg">Open full diagram ↗</a>
+<h3>Follow an observation</h3>
+<ol>
+<li><b>Write.</b> The SDK validates dimensions and coordinates, then resolves the current version of the fact. One ID connects the row, text index, spatial index and payload.</li>
+<li><b>Recall.</b> Text, time, spatial and attribute filters narrow the candidates. An exact distance check and optional cosine ranking select the top matches. Load binary payloads only when needed.</li>
+<li><b>Maintain.</b> Each write cleans up expired rows, compresses cold data and enforces the budget. If it fails, index changes, version changes and evictions roll back together.</li>
+</ol>
+</section>
+<section id="design">
+<div class="kicker">Guide &nbsp;/&nbsp; 04</div>
+<h2>Core concepts</h2>
+<h3>One index across modalities</h3>
+<p>Give each observation a text description. Attach one binary payload, a vector and JSON metadata as needed. Use <code>episode</code> to link observations from the same event. FTS5 matches a literal token phrase, splitting Han text into individual characters.</p>
+<p>Assign each encoder and version its own <code>space</code>. The first vector sets its dimension. Cross-modal queries require aligned encoders, such as an image and text model trained to share an embedding space.</p>
+<h3>Importance and forgetting</h3>
+<p>Set importance I and confidence C between 0 and 1. Each search reinforces returned hits by default. The gain from hit count H tapers off. Age starts at ingestion or the last reinforcement, so importing an old observation does not immediately age it out.</p>
+<div class="decay">
+<div class="meter"><b>Memory strength</b><output id="strength">0.288</output></div>
+<svg viewBox="0 0 520 112" role="img" aria-label="Strength falls exponentially with time">
+<defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="#ff6922" stop-opacity=".3"/><stop offset="1" stop-color="#ff6922" stop-opacity=".02"/></linearGradient></defs>
+<path stroke="#d4d7ce" stroke-dasharray="3 5" d="M5 6H515M5 56H515M5 106H515"/>
+<path id="area" fill="url(#fade)"/><path id="curve" fill="none" stroke="#f35718" stroke-width="2.5"/>
+<path id="guide" stroke="#32362f" stroke-dasharray="3 3"/><circle id="sample" r="4.5" fill="#232620"/></svg>
+<label>Days since write or last reinforcement <output id="days">30</output><input id="age" type="range" min="0" max="180" value="30"></label>
+<label>Importance <output id="imp">0.50</output><input id="importance" type="range" min="0" max="1" step=".01" value=".50"></label>
+<p id="expiry" aria-live="polite"></p>
+<small>Simulation with confidence 1, zero hits, a 30-day half-life and a 0.02 threshold. No pins or storage pressure.</small>
+</div><div class="formula"><code>B = min(1, 0.10 + 0.55 I + 0.20 C + 0.05 log₂(1 + H))<br>S = B × 2<sup>−elapsed seconds / half-life</sup></code></div>
+<p>Without a vector, search ranks by S. With a vector, the score is <code>0.8 × (1 + cosine) / 2 + 0.2 × S</code>. Ties favor later observations, then higher IDs. Expired rows disappear from search immediately and are deleted on the next write or maintenance pass.</p>
+<h3>Space and time</h3>
+<p>Both time boundaries and the radius are inclusive. R*Tree finds candidates in a bounding box. An exact Euclidean distance check on the original coordinates removes the corners. Radius queries only match observations with positions in the requested <code>frame</code>. Keep units consistent, for example in meters.</p>
+<h3>Conflicting observations</h3>
+<p>Give mutually exclusive values a shared <code>fact</code> such as <code>home/keys.location</code>. The latest observation wins. Ties go to higher confidence, then higher write ID. History stays available until removed. Deleting or expiring the current row never promotes an older value.</p>
+<pre><code class="python">from riemanndb import MemoryDB
+
+with MemoryDB(":memory:") as db:
+    db.remember("Coffee table", fact="keys.location", observed_at=50)
+    db.remember("Hallway", fact="keys.location", observed_at=40)
+    print(db.search(fact="keys.location")[0].text)  # Coffee table
     rows = db.search(fact="keys.location", history=True,
                      reinforce=False)
     print([(m.text, m.current) for m in rows])</code></pre>
-      <h3>完全本地运行</h3>
-      <p>SDK 不发网络请求，不下载模型，不启动后台服务。每个线程独立打开连接。通过 SQLite 事务串行化写入。查询需要只读时使用 <code>reinforce=False</code>，避免因强化占用写锁。</p>
-      <h3>有限空间下的长期压缩</h3>
-      <p>默认 7 天未强化的记录转为冷数据。向量按各自的最大绝对值缩放，从 float32 量化为 int8，向量字节数减少 75%，相似度可能轻微变化。附件仅在 zlib 压缩后更小时替换，读回原始内容。</p>
-      <p>超出预算时提前压缩，先处理最久未强化的记录。如果仍超额，优先淘汰旧版本，再按强度从低到高淘汰。固定记录不会自动删除。如果必须淘汰刚写入的记录或突破固定记录的预算，抛出 <code>CapacityError</code> 并回滚整笔写入。</p>
-    </section>
-    <section id="integration">
-      <div class="label">04 / INTEGRATION</div>
-      <h2>接入相机、语音与规划模块</h2>
-      <p>将采集线程的结果送入独立的记忆工作线程。下面的回调接收已经编码的图像、描述和坐标。音频或传感器记录可以复用事件编号，用不同的 <code>modality</code> 写入。</p>
-      <pre><code class="python">def on_frame(db, image_bytes, caption, embedding, xyz, ts, event):
+<h3>Entirely local execution</h3>
+<p>The SDK makes no network requests, downloads no models and starts no background services. Use one connection per thread. SQLite serializes writes. Pass <code>reinforce=False</code> to inspect results without taking a write lock for reinforcement.</p>
+<h3>Compression under a storage budget</h3>
+<p>By default, a record becomes eligible for cold storage after seven days without reinforcement. Each float32 vector is scaled by its peak absolute value and quantized to int8. Its vector bytes shrink by 75% with a possible change in similarity. Attachments use lossless zlib only if the result is smaller.</p>
+<p>Under pressure, the oldest untouched records cool first. Eviction then favors removing historical versions before current ones, starting with the weakest in each group. Pins prevent automatic deletion. If the new row itself must be evicted or pins exceed the budget, the write raises <code>CapacityError</code> and rolls back.</p>
+</section>
+<section id="integration">
+<div class="kicker">Guide &nbsp;/&nbsp; 05</div>
+<h2>Device integration</h2>
+<p>Hand camera events to a dedicated memory worker. The callbacks below accept encoded image bytes, a caption, an embedding and a location. Link audio or other sensors by reusing the event ID with another <code>modality</code>.</p>
+<pre><code class="python">def on_frame(db, image_bytes, caption, embedding, xyz, ts, event):
     return db.remember(
         caption, modality="image", payload=image_bytes,
         vector=embedding, space="local-vision-text-v1",
@@ -142,62 +201,74 @@ def recall_image(db, text_embedding, xyz, now):
         since=now - 600, until=now, limit=1,
     )
     return db.read_payload(hits[0].id) if hits else None</code></pre>
-      <p>回调中的向量由设备自己的模型生成。对重定位、换地图或模型升级后的数据，分配新的 <code>frame</code> 或 <code>space</code>。读取附件前若其他连接已经删除记录，捕获 <code>KeyError</code> 后重新查询。</p>
-      <h3>为设备配置保留策略</h3>
-      <pre><code class="python">from riemanndb import MemoryDB, Policy, CapacityError
+<p>Supply embeddings from your local model. Use a new <code>frame</code> when the coordinate system changes and a new <code>space</code> when switching encoders. If another connection removes a row before payload retrieval, catch <code>KeyError</code> and repeat the query.</p>
+<h3>Set a device retention policy</h3>
+<pre><code class="python">from riemanndb import MemoryDB, Policy, CapacityError
 
 policy = Policy(budget_bytes=32 * 1024 * 1024,
                 half_life_s=14 * 86400, cold_after_s=86400,
                 forget_below=0.02)
 with MemoryDB("edge.db", policy=policy) as db:
     try:
-        db.remember("充电桩在门边", fact="dock.place", pinned=True)
+        db.remember("Dock beside the door", fact="dock.place", pinned=True)
     except CapacityError:
-        print("空间不足，写入已回滚")
+        print("Capacity exceeded. Write rolled back.")
     print(db.maintain())
     print(db.stats())</code></pre>
-      <p>策略创建后随库保存，重开时可省略。传入不同策略会触发 <code>ValueError</code>。上例展示单次初始化，固定记录会持续占用空间，过期版本也需显式删除。</p>
-    </section>
-    <section id="api">
-      <div class="label">05 / REFERENCE</div>
-      <h2>Python API 参考</h2>
-      <p>模块 <code>riemanndb</code> 导出 <code>MemoryDB</code>、<code>Memory</code>、<code>Policy</code> 和 <code>CapacityError</code>。查看 <a href="https://github.com/RiemannChow/RiemannDB/blob/main/riemanndb/database.py">完整函数签名 ↗</a></p>
-      <dl>
-        <dt>MemoryDB(path, *, policy=None, clock=time.time)</dt>
-        <dd>打开文件或 <code>":memory:"</code>。支持 with 自动关闭，也可调用 <code>close()</code>。clock 返回秒数，可注入测试时钟。</dd>
-        <dt>remember(text, **options) → int</dt>
-        <dd>返回写入 ID。可选 <code>modality="text"</code>、<code>payload=b""</code>、<code>metadata</code>、<code>episode</code>、<code>vector</code>、<code>space="default"</code>、<code>observed_at</code>、<code>position=(x,y,z)</code>、<code>frame="map"</code>、<code>fact</code>、<code>importance=0.5</code>、<code>confidence=1</code>、<code>pinned=False</code>。向量须为 1 到 16384 维的有限非零向量。</dd>
-        <dt>search(text=None, **filters) → list[Memory]</dt>
-        <dd>组合 <code>vector</code>、<code>space</code>、<code>near</code> 和 <code>radius</code>、<code>frame</code>、<code>since</code>、<code>until</code>、<code>fact</code>、<code>episode</code>、<code>modality</code>。默认 <code>history=False</code>、<code>limit=10</code>、<code>reinforce=True</code>。结果为强化前的快照，含 <code>current</code>、<code>hits</code>、<code>strength</code>、<code>score</code>、<code>similarity</code>、<code>cold</code> 和 <code>size_bytes</code> 等字段。</dd>
-        <dt>get(id) → Memory | None</dt><dd>按 ID 查看当前或历史记录，不强化。已过期或不存在时返回 None。</dd>
-        <dt>read_payload(id) → bytes</dt><dd>按需解压并读取附件。没有附件时返回空字节串，已过期或不存在时抛出 KeyError。</dd>
-        <dt>forget(id) → bool</dt><dd>删除指定记录及其索引与附件，包含固定记录。返回是否成功删除。</dd>
-        <dt>maintain() → dict</dt><dd>主动执行一次维护，返回 expired、cooled、saved_bytes 和 evicted。没有后台定时线程。</dd>
-        <dt>stats() → dict</dt><dd>查看 records、cold、used_bytes 和 budget_bytes。统计包含等待清理的过期记录。</dd>
-        <dt>compact() → None</dt><dd>使用 VACUUM 重建文件，归还空闲页。会占用写锁和额外临时空间。</dd>
-      </dl>
-      <h3>Policy 默认值</h3>
-      <table><thead><tr><th>参数</th><th>默认值</th><th>含义</th></tr></thead>
-      <tbody>
-        <tr><td>budget_bytes</td><td>64 MiB</td><td>逻辑容量，正整数字节</td></tr>
-        <tr><td>half_life_s</td><td>30 天</td><td>半衰期，正秒数</td></tr>
-        <tr><td>cold_after_s</td><td>7 天</td><td>冷却时长，0 表示立即压缩</td></tr>
-        <tr><td>forget_below</td><td>0.02</td><td>范围 [0, 0.1)，0 关闭到期遗忘</td></tr>
-      </tbody></table>
-    </section>
-    <section id="limits">
-      <div class="label">06 / OPERATIONS</div>
-      <h2>部署边界</h2>
-      <ul>
-        <li><b>计算量</b>　向量按过滤后的候选逐条计算余弦。先限定时间、空间或事件范围。写入可能触发批量压缩，避开电机实时控制线程。</li>
-        <li><b>存储空间</b>　预算计入 UTF-8 字段、向量、附件和每条 128 字节的固定估算。索引、分页、日志和临时文件另占磁盘。请预留空间并监控实际可用容量。</li>
-        <li><b>数据保护</b>　本地数据库未内置加密。限制文件访问，按需配置磁盘加密。删除记录不保证擦除底层介质的旧内容。</li>
-        <li><b>平台</b>　面向能运行 Python 和 SQLite 的主控。裸机 MCU 可由上位机代为接收观测，当前版本没有板载 C SDK。</li>
-      </ul>
-    </section>
-  </article>
+<p>Set the policy when creating the file and omit it on subsequent opens. A conflicting policy raises <code>ValueError</code>. Run this initialization once. Pins take up space even after a newer observation supersedes them, so explicitly delete obsolete pins.</p>
+</section>
+<section id="api">
+<div class="kicker">Guide &nbsp;/&nbsp; 06</div>
+<h2>Python API</h2>
+<p>Import <code>MemoryDB</code>, <code>Memory</code>, <code>Policy</code> and <code>CapacityError</code> from <code>riemanndb</code>. <a href="https://github.com/RiemannChow/RiemannDB/blob/main/riemanndb/database.py">View full signatures ↗</a></p>
+<dl>
+<dt id="api-MemoryDB">MemoryDB(path, *, policy=None, clock=time.time)</dt>
+<dd>Open a file or <code>":memory:"</code>. Use a context manager or call <code>close()</code>. Pass a clock returning seconds for repeatable tests.</dd>
+<dt id="api-remember">remember(text, **options) → int</dt>
+<dd>Append an observation and return its ID. Options include <code>modality="text"</code>, <code>payload=b""</code>, <code>metadata</code>, <code>episode</code>, <code>vector</code>, <code>space="default"</code>, <code>observed_at</code>, <code>position=(x,y,z)</code>, <code>frame="map"</code>, <code>fact</code>, <code>importance=0.5</code>, <code>confidence=1</code> and <code>pinned=False</code>. Use finite nonzero vectors with 1 to 16,384 dimensions.</dd>
+<dt id="api-search">search(text=None, **filters) → list[Memory]</dt>
+<dd>Combine <code>vector</code>, <code>space</code>, the pair <code>near</code> and <code>radius</code>, <code>frame</code>, <code>since</code>, <code>until</code>, <code>fact</code>, <code>episode</code> and <code>modality</code>. Defaults are <code>history=False</code>, <code>limit=10</code> and <code>reinforce=True</code>. Each snapshot includes <code>current</code>, <code>hits</code>, <code>strength</code>, <code>score</code>, <code>similarity</code>, <code>cold</code> and <code>size_bytes</code> before reinforcement.</dd>
+<dt id="api-get">get(key) → Memory | None</dt><dd>Inspect a current or historical observation without reinforcement. Missing and expired rows return None.</dd>
+<dt id="api-read_payload">read_payload(key) → bytes</dt><dd>Load and decompress on demand. An observation without media returns empty bytes. Missing or expired IDs raise KeyError.</dd>
+<dt id="api-forget">forget(key) → bool</dt><dd>Delete the record, indexes and attachment, even for a pin. Returns whether a record was removed.</dd>
+<dt id="api-maintain">maintain() → dict</dt><dd>Run maintenance and return expired, cooled, saved_bytes and evicted counts. The application decides when to run idle maintenance.</dd>
+<dt id="api-stats">stats() → dict</dt><dd>Return records, cold, used_bytes and budget_bytes. Counts include expired rows awaiting cleanup.</dd>
+<dt id="api-compact">compact() → None</dt><dd>Rebuild the file with VACUUM to release free pages. Requires a write lock and temporary storage.</dd>
+</dl>
+<h3>Policy defaults</h3>
+<table><thead><tr><th>Option</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td>budget_bytes</td><td>64 MiB</td><td>Positive logical byte budget</td></tr>
+<tr><td>half_life_s</td><td>30 days</td><td>Positive half-life in seconds</td></tr>
+<tr><td>cold_after_s</td><td>7 days</td><td>Seconds until cold. Zero cools immediately.</td></tr>
+<tr><td>forget_below</td><td>0.02</td><td>Range [0, 0.1). Zero disables expiry.</td></tr>
+</tbody></table>
+</section>
+<section id="limits">
+<div class="kicker">Guide &nbsp;/&nbsp; 07</div>
+<h2>Deployment notes</h2>
+<ul>
+<li><b>Compute.</b> Cosine search scans filtered candidates. Limit the time, area or episode first. A write may trigger bulk compression. Keep it off real-time control threads.</li>
+<li><b>Storage.</b> The budget counts UTF-8 fields, vectors, media and an estimated 128 bytes per row. Allow extra disk space for indexes, pages, journals and temporary files. Monitor actual free space.</li>
+<li><b>Privacy.</b> Protect the unencrypted database with file permissions and disk encryption. Row deletion does not guarantee physical erasure.</li>
+<li><b>Hardware.</b> Use a controller with Python and SQLite. A companion computer can ingest events from a bare-metal MCU. This release has no onboard C SDK.</li>
+</ul>
+</section>
+<section id="faq">
+<div class="kicker">Guide &nbsp;/&nbsp; 08</div>
+<h2>Troubleshooting</h2>
+<details><summary>Why does a query return no rows?</summary><p>Start with <code>db.search(history=True, reinforce=False)</code>. Add filters one at a time. A radius requires coordinates in the same frame. Text is a phrase filter, and an embedding must match the model space. Expired records remain hidden.</p></details>
+<details><summary>Why does SQLite report “no such module”?</summary><p>The SQLite library linked to your Python interpreter must include FTS5 and R*Tree. Run the quickstart tests on the target device. If either extension is missing, use a Python distribution with both features enabled.</p></details>
+<details><summary>Why is the database file larger than my budget?</summary><p>Check <code>db.stats()</code> for logical usage. Indexes and free pages add disk overhead. Call <code>db.maintain()</code> first. Only run <code>db.compact()</code> when the device is idle and has enough temporary space.</p></details>
+<details><summary>How can I inspect data without changing its rank?</summary><p>Use <code>reinforce=False</code> for dashboards and evaluation, or <code>get(key)</code> for a known ID. Normal search reinforces the hits after it takes the returned snapshots.</p></details>
+</section>
+</article>
 </div>
 </main>
-<footer class="wrap"><span>RiemannDB　·　Apache-2.0</span><a href="#top">回到顶部 ↑</a></footer>
+<footer class="wrap"><span>RiemannDB　 /　Apache-2.0</span><a href="#top">Back to top ↑</a></footer>
+<dialog id="finder" aria-label="Search docs">
+  <form method="dialog"><input type="search" id="query" autocomplete="off" placeholder="Search this guide…" aria-label="Search terms"><button aria-label="Close">Esc</button></form>
+  <div id="results"></div>
+</dialog>
 </body>
 </html>
