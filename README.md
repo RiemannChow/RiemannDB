@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.6.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.7.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -41,7 +41,7 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 
 ## How it works
 
-| Capability | Behavior in v0.6.0 |
+| Capability | Behavior in v0.7.0 |
 | --- | --- |
 | Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
 | Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |
@@ -93,6 +93,17 @@ Opening a v0.1–v0.5 database upgrades it to format 5 in a one-way transaction.
 Pass `source` and `event_id` to `remember()` to make retries idempotent. The same observation returns its original ID. Different content raises `EventConflictError`. Removed events raise `EventGoneError` within the configured retry window, measured from first ingestion (30 days by default). A deleted fact stays unknown until a strictly newer observation arrives.
 
 Call `db.check_integrity()` for deep verification or `db.health_check()` for a summary. Use `db.backup("snapshot.db")` and `MemoryDB.restore("snapshot.db", "restored.db")` with **new paths** on a filesystem supporting hard links. Both operations verify the snapshot before publishing it. Run `db.rebuild_indexes()` to repair derived text and spatial indexes. Keep a separate verified backup for primary data loss. [Recovery guide](https://riemannchow.github.io/RiemannDB/#recovery)
+
+## Jetson, Raspberry Pi and ROS 2
+
+Use the ROS 2 recorder for compressed camera frames, odometry and IMU readings. A bounded queue separates sensor callbacks from local writes. After installing the SDK, test the target storage directory. Strict board acceptance requires an actual ARM64 device with a matching model.
+
+Source your ROS 2 setup.bash and install the SDK into a Python environment with rclpy. Add `-p key_file:=/run/secrets/robot.key` for encrypted recording. The default is plaintext. Review topics and file permissions before recording. [Hardware guide](https://riemannchow.github.io/RiemannDB/#hardware) · [ROS 2 package and tests](integrations/ros2/README.md)
+
+```bash
+riemanndb-device --directory . --profile auto
+riemanndb-ros2 --ros-args -p database:=robot.db -p robot_id:=rover
+```
 
 ## Device resources
 

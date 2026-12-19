@@ -1,0 +1,9 @@
+riemanndb_recorder:
+  ros__parameters:
+    profile: "jetson"
+    database: "robot.db"
+    robot_id: "robot"
+    odometry_topic: "/odom"
+    image_topic: "/camera/image/compressed"
+    imu_topic: "/imu/data"
+    max_pose_age_s: 0.25

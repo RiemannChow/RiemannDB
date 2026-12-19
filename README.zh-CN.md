@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.6.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.7.0-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -39,7 +39,7 @@ with MemoryDB("robot.db") as db:
 
 示例使用模拟时间和向量。实际部署时，传入 Unix 秒、同一地图坐标系下的位置，以及本地编码器输出的向量。按模型与版本区分 `space`。RiemannDB 不生成描述或向量，也不会上传数据。
 
-## v0.6.0 的六项能力
+## v0.7.0 的六项能力
 
 | 能力 | 行为 |
 | --- | --- |
@@ -93,6 +93,17 @@ with MemoryDB(":memory:", clock=lambda: 100) as db:
 写入时传入 `source` 和 `event_id`，相同内容的重试会返回原 ID，内容不同则抛出 `EventConflictError`。事件被删除后，从首次入库起算的重试保护期内（默认 30 天）会抛出 `EventGoneError`。删除当前事实后，只有严格更新的观测才能再次成为当前值。
 
 使用 `db.health_check()` 查看状态，`db.check_integrity()` 做深度检查。用 `db.backup("snapshot.db")` 和 `MemoryDB.restore("snapshot.db", "restored.db")` 备份与恢复。两者在发布到新路径前都会验证快照，需要文件系统支持硬链接。用 `db.rebuild_indexes()` 修复全文与空间索引。原始数据损坏时应从独立、已校验的备份恢复。[恢复指南](https://riemannchow.github.io/RiemannDB/zh/#recovery)
+
+## Jetson、Raspberry Pi 与 ROS 2
+
+提供 ROS 2 录制节点，接收 <code>CompressedImage</code>、<code>Odometry</code> 和 <code>Imu</code>，通过有界队列写入本地数据库。安装 SDK 后，可在目标存储目录执行自检。只有实际检测到匹配的 ARM64 板型，严格验收才会通过。
+
+在装有 ROS 2 的环境中先加载对应的 setup.bash，使用能导入 rclpy 的 Python 安装 SDK。可通过 `-p key_file:=/run/secrets/robot.key` 使用加密文件。缺省使用明文，录制前请确认话题和目录权限。[硬件接入指南](https://riemannchow.github.io/RiemannDB/zh/#hardware) · [ROS 2 配置与测试](integrations/ros2/README.zh-CN.md)
+
+```bash
+riemanndb-device --directory . --profile auto
+riemanndb-ros2 --ros-args -p database:=robot.db -p robot_id:=rover
+```
 
 ## 设备资源管理
 
