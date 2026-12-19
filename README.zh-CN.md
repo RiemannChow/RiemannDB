@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.5.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.6.0-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -39,7 +39,7 @@ with MemoryDB("robot.db") as db:
 
 示例使用模拟时间和向量。实际部署时，传入 Unix 秒、同一地图坐标系下的位置，以及本地编码器输出的向量。按模型与版本区分 `space`。RiemannDB 不生成描述或向量，也不会上传数据。
 
-## v0.5.0 的六项能力
+## v0.6.0 的六项能力
 
 | 能力 | 行为 |
 | --- | --- |
@@ -80,9 +80,15 @@ with MemoryDB(":memory:", clock=lambda: 100) as db:
 
 [接入指南](https://riemannchow.github.io/RiemannDB/zh/#vector-search) · [延迟和召回率基准](benchmarks/README.zh-CN.md)
 
+## 加密与隐私删除
+
+默认存储为明文。安装 `python -m pip install ".[encryption]"` 后可用 `MemoryDB(path, key=key)` 开启 SQLCipher。使用 `MemoryDB.open_profile(root, profile, key=key)` 为每个用户分配独立文件及密钥。应用负责身份验证并从设备密钥库提供 32 字节随机密钥。只读连接使用 `read_only=True`。
+
+用 `db.backup(new_path, key=new_key)` 生成加密副本。`db.purge(id)` 会删除依赖该记录的判断并重建索引，无法清理历史备份或保证物理擦除。[完整指南](https://riemannchow.github.io/RiemannDB/zh/#security)
+
 ## 可靠性与恢复
 
-首次打开 v0.1 至 v0.4 数据库会单向升级到格式 4，v0.1 还需读取附件建立校验值。升级前请关闭数据库并另存原文件。SQLite 会在重开时恢复未完成的日志，设备的文件系统和存储介质须正确执行刷盘请求。
+首次打开 v0.1 至 v0.5 数据库会单向升级到格式 5，v0.1 还需读取附件建立校验值。升级前请关闭数据库并另存原文件。SQLite 会在重开时恢复未完成的日志，设备的文件系统和存储介质须正确执行刷盘请求。
 
 写入时传入 `source` 和 `event_id`，相同内容的重试会返回原 ID，内容不同则抛出 `EventConflictError`。事件被删除后，从首次入库起算的重试保护期内（默认 30 天）会抛出 `EventGoneError`。删除当前事实后，只有严格更新的观测才能再次成为当前值。
 
@@ -96,7 +102,7 @@ with MemoryDB(":memory:", clock=lambda: 100) as db:
 
 首次创建时可传入 `Policy(budget_bytes=64*1024*1024, half_life_s=2592000, cold_after_s=604800, forget_below=0.02)`。策略随库持久化，重开时省略即可。年龄从入库或最近强化开始计算，观测时间用于查询和冲突排序。固定记录 `pinned=True` 可防止自动删除，仍可被压缩、被新版替代或手动删除。写入无法满足预算时抛出 `CapacityError` 并回滚。
 
-预算统计每条记录 128 字节固定估算、UTF-8 字段、向量和附件，排除 SQLite 页、日志和二级索引。预留磁盘余量，空闲且有临时空间时可用 `compact()` 回收闲置页。删除不等同于安全擦除。数据库文件未加密，请按设备的隐私要求配置文件权限与磁盘加密。
+预算统计每条记录 128 字节固定估算、UTF-8 字段、向量和附件，排除 SQLite 页、日志和二级索引。预留磁盘余量，空闲且有临时空间时可用 `compact()` 回收闲置页。删除不等同于安全擦除。默认使用明文文件，请按设备的隐私要求配置文件权限与磁盘加密。
 
 精确检索会扫描通过过滤条件的向量。默认关闭后台维护，空闲期可由应用主动调用 `maintain()`。写入和维护应放在非实时工作线程中。更多用法见[接口说明](https://riemannchow.github.io/RiemannDB/zh/#api)。
 

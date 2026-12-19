@@ -7,10 +7,12 @@ from .model import Memory, Policy
 from .recovery import IntegrityError
 from .resources import ResourceLimits
 from .retention import CapacityError
+from .security import EncryptionError
 
 __all__ = [
     "Candidate",
     "CapacityError",
+    "EncryptionError",
     "EventConflictError",
     "EventGoneError",
     "Evidence",
@@ -21,4 +23,4 @@ __all__ = [
     "Recall",
     "ResourceLimits",
 ]
-__version__ = "0.5.0"
+__version__ = "0.6.0"

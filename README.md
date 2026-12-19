@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.5.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.6.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -41,7 +41,7 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 
 ## How it works
 
-| Capability | Behavior in v0.5.0 |
+| Capability | Behavior in v0.6.0 |
 | --- | --- |
 | Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
 | Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |
@@ -80,9 +80,15 @@ To opt in to approximate search after ingesting vectors, call `db.build_vector_i
 
 [Integration guide](https://riemannchow.github.io/RiemannDB/#vector-search) · [Latency and recall benchmarks](benchmarks/README.md)
 
+## Encryption and privacy
+
+SQLite files are plaintext by default. Install `python -m pip install ".[encryption]"` and use `MemoryDB(path, key=key)` for SQLCipher. Use `MemoryDB.open_profile(root, profile, key=key)` with a dedicated file and a different random 32-byte key for each user. The application authenticates users and retrieves keys from device storage. Use `read_only=True` for readers.
+
+Create an encrypted copy with `db.backup(new_path, key=new_key)`. Use `db.purge(id)` to remove dependent claims and rebuild indexes. This leaves earlier backups untouched and cannot guarantee physical erasure. [Security guide](https://riemannchow.github.io/RiemannDB/#security)
+
 ## Reliability and recovery
 
-Opening a v0.1–v0.4 database upgrades it to format 4 in a one-way transaction. Back up the closed database first. Upgrading v0.1 also reads existing media to establish checksums. SQLite handles hot-journal recovery. Use a reliable local filesystem and storage that honors flushes.
+Opening a v0.1–v0.5 database upgrades it to format 5 in a one-way transaction. Back up the closed database first. Upgrading v0.1 also reads existing media to establish checksums. SQLite handles hot-journal recovery. Use a reliable local filesystem and storage that honors flushes.
 
 Pass `source` and `event_id` to `remember()` to make retries idempotent. The same observation returns its original ID. Different content raises `EventConflictError`. Removed events raise `EventGoneError` within the configured retry window, measured from first ingestion (30 days by default). A deleted fact stays unknown until a strictly newer observation arrives.
 
@@ -96,7 +102,7 @@ Use `ResourceLimits` to set a main file page cap, SQLite cache target and HNSW r
 
 A new database defaults to `Policy(budget_bytes=64*1024*1024, half_life_s=2592000, cold_after_s=604800, forget_below=0.02)`. Settings persist across connections. Age starts at ingestion or the last reinforcement. Observation time determines ordering for conflicts and time filters. Pinned records resist automatic eviction, but can be compressed, superseded or explicitly deleted. An unsustainable write raises `CapacityError` and rolls back.
 
-The budget counts 128 estimated bytes per record plus UTF-8 fields, vectors and media. SQLite pages, indexes, journals and temporary files require additional disk space. Run `compact()` when idle and with scratch space available. Deletion does not guarantee secure erasure. Protect the unencrypted file with OS permissions and disk encryption as needed.
+The budget counts 128 estimated bytes per record plus UTF-8 fields, vectors and media. SQLite pages, indexes, journals and temporary files require additional disk space. Run `compact()` when idle and with scratch space available. Deletion does not guarantee secure erasure. Protect database files with OS permissions and disk encryption as needed.
 
 Exact vector search scans filtered candidates. Run writes and `maintain()` outside real-time control loops. Background maintenance is opt-in. Target a Python-capable controller or companion computer. Bare-metal MCUs are outside the current scope.
 

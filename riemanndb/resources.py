@@ -24,7 +24,7 @@ class ResourceLimits:
                 raise ValueError(f"{name} must be a positive byte count")
 
     def apply(self, db: sqlite3.Connection):
-        page = db.execute("PRAGMA page_size").fetchone()[0]
+        page = int(db.execute("PRAGMA page_size").fetchone()[0])
         if self.database_bytes is not None:
             pages = self.database_bytes // page
             if (

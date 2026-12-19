@@ -12,7 +12,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from . import codec, events, intelligence, recovery, retention, retrieval, schema
+from . import codec, events, intelligence, recovery, retention, retrieval, schema, security
 from .model import Memory, Point, Policy, finite, priority, unit
 from .resources import MaintenanceWorker, ResourceLimits
 
@@ -42,6 +42,8 @@ class MemoryDB:
         policy: Policy | None = None,
         backend: str = "auto",
         limits: ResourceLimits | None = None,
+        key: bytes | None = None,
+        read_only: bool = False,
         clock: Callable[[], float] = time.time,
     ):
         self._native = retrieval.select_backend(backend)
@@ -49,16 +51,17 @@ class MemoryDB:
         self._worker: MaintenanceWorker | None = None
         self.limits = limits or ResourceLimits()
         self._clock = clock
-        self._db = sqlite3.connect(path, timeout=5, isolation_level=None)
-        self._db.row_factory = sqlite3.Row
+        self._key = key
+        self._read_only = read_only
+        self._db = security.connect(path, key=key, read_only=read_only)
         try:
             self.limits.apply(self._db)
             self._db.execute("PRAGMA foreign_keys=ON")
             self._db.execute("PRAGMA synchronous=EXTRA")
             self._db.execute("PRAGMA fullfsync=ON")
-            with self._transaction():
+            with self._transaction(write=not read_only):
                 version = self._db.execute("PRAGMA user_version").fetchone()[0]
-                if version == 0:
+                if version == 0 and not read_only:
                     if (
                         self._db.execute("PRAGMA application_id").fetchone()[0]
                         or self._db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
@@ -70,7 +73,8 @@ class MemoryDB:
                         "INSERT INTO config(id,policy) VALUES(1,?)",
                         (json.dumps(asdict(policy or Policy())),),
                     )
-                schema.migrate(self._db)
+                if not read_only:
+                    schema.migrate(self._db)
                 schema.verify_format(self._db)
                 saved = self._db.execute("SELECT policy FROM config").fetchone()[0]
                 self.policy = Policy(**json.loads(saved))
@@ -80,8 +84,23 @@ class MemoryDB:
             self.close()
             raise
 
+    @classmethod
+    def open_profile(
+        cls, root, profile: str, *, key: bytes, read_only: bool = False, **options
+    ):
+        """Open one independently keyed file per caller-selected profile."""
+        security.raw_key(key)
+        path = security.profile_path(root, _name(profile, "profile"), read_only=read_only)
+        return cls(path, key=key, read_only=read_only, **options)
+
+    def _require_writer(self):
+        if self._read_only:
+            raise PermissionError("this database is read-only")
+
     @contextmanager
     def _transaction(self, write: bool = True):
+        if write:
+            self._require_writer()
         db = self._db
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         try:
@@ -102,17 +121,21 @@ class MemoryDB:
             self.stop_maintenance()
         finally:
             self._indexes.clear()
+            self._key = None
             self._db.close()
 
     def start_maintenance(self, *, interval_s: float = 60, batch_size: int = 64) -> None:
         """Offload age-based transitions to a dedicated file connection."""
+        self._require_writer()
         if self._worker is not None:
             raise RuntimeError("maintenance already started")
         path = self._db.execute("PRAGMA database_list").fetchone()[2]
         if not path:
             raise ValueError("background maintenance requires a file-backed database")
         self._worker = MaintenanceWorker(
-            lambda: MemoryDB(path, clock=self._clock, limits=self.limits, backend="python"),
+            lambda: MemoryDB(
+                path, clock=self._clock, limits=self.limits, backend="python", key=self._key
+            ),
             interval_s,
             batch_size,
         )
@@ -128,7 +151,7 @@ class MemoryDB:
         if self._worker:
             self._worker.check()
         with self._transaction(write=False) as db:
-            page = db.execute("PRAGMA page_size").fetchone()[0]
+            page = int(db.execute("PRAGMA page_size").fetchone()[0])
             cache = db.execute("PRAGMA cache_size").fetchone()[0]
             tiers = dict.fromkeys(retention.TIERS, 0)
             for stage, count in db.execute(
@@ -541,11 +564,13 @@ class MemoryDB:
         episode: str | None = None,
         history: bool = False,
         limit: int = 10,
-        reinforce: bool = True,
+        reinforce: bool | None = None,
         approximate: bool = False,
         ef_search: int = 512,
     ) -> list[Memory]:
         """Intersect filters and return top hits. Time and Euclidean radius are inclusive."""
+        if reinforce is None:
+            reinforce = not self._read_only
         if type(approximate) is not bool:
             raise TypeError("approximate must be a bool")
         if type(ef_search) is not int or not 1 <= ef_search <= 768:
@@ -653,6 +678,16 @@ class MemoryDB:
         with self._transaction() as db:
             return db.execute("DELETE FROM memories WHERE id=?", (key,)).rowcount == 1
 
+    def purge(self, key: int) -> int:
+        """Remove an observation and all dependent claims. Return the deleted row count."""
+        if type(key) is not int or not 0 < key < 2**63:
+            raise ValueError("expected a positive observation ID")
+        with self._transaction() as db:
+            count = security.purge(db, key)
+        if count:
+            self._indexes.clear()
+        return count
+
     def maintain(self, *, max_rows: int | None = None) -> dict[str, int]:
         """Run the same expiration, cooling and pressure pass as a write."""
         if max_rows is not None and (type(max_rows) is not int or not 0 < max_rows < 2**63):
@@ -676,6 +711,7 @@ class MemoryDB:
 
     def compact(self) -> None:
         """Rebuild the SQLite file to return free pages to disk. Requires temporary space."""
+        self._require_writer()
         self._db.execute("VACUUM")
 
     def health_check(self) -> dict:
@@ -684,12 +720,14 @@ class MemoryDB:
             check = db.execute("PRAGMA quick_check").fetchone()[0]
             return {
                 "ok": check == "ok",
+                "encrypted": self._key is not None,
+                "read_only": self._read_only,
                 "quick_check": check,
                 "schema_version": db.execute("PRAGMA user_version").fetchone()[0],
                 "journal_mode": db.execute("PRAGMA journal_mode").fetchone()[0],
                 "synchronous": db.execute("PRAGMA synchronous").fetchone()[0],
                 "page_bytes": db.execute("PRAGMA page_count").fetchone()[0]
-                * db.execute("PRAGMA page_size").fetchone()[0],
+                * int(db.execute("PRAGMA page_size").fetchone()[0]),
                 **self.stats(),
             }
 
@@ -703,14 +741,20 @@ class MemoryDB:
         with self._transaction() as db:
             recovery.rebuild(db)
 
-    def backup(self, destination: str | Path) -> Path:
+    def backup(self, destination: str | Path, *, key: bytes | None = None) -> Path:
         """Publish a verified snapshot without replacing an existing path."""
-        return recovery.snapshot(self._db, destination)
+        self._require_writer()
+        return recovery.snapshot(
+            self._db,
+            destination,
+            key=self._key if key is None else key,
+            encrypt_plaintext=self._key is None and key is not None,
+        )
 
     @staticmethod
-    def restore(backup: str | Path, destination: str | Path) -> Path:
+    def restore(
+        backup: str | Path, destination: str | Path, *, key: bytes | None = None
+    ) -> Path:
         """Restore into a new path, leaving both the backup and any live DB intact."""
-        with closing(
-            sqlite3.connect(Path(backup).resolve(strict=True).as_uri() + "?mode=ro", uri=True)
-        ) as source:
-            return recovery.snapshot(source, destination)
+        with closing(security.connect(backup, read_only=True, key=key)) as source:
+            return recovery.snapshot(source, destination, key=key)

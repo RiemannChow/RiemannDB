@@ -6,6 +6,8 @@ import math
 import sqlite3
 from dataclasses import dataclass
 
+from . import events
+
 
 @dataclass(frozen=True)
 class Evidence:
@@ -190,6 +192,12 @@ def record(db, key, assertion, source, observed, confidence, now):
             raise ValueError("evidence must predate this claim")
         trace(db, parent, now)
         db.execute("INSERT INTO evidence VALUES(?,?)", (key, parent))
+    removed = events.redaction(db, ("claim", subject, attribute, source))
+    if removed is not None:
+        db.execute(
+            "INSERT INTO claim_heads VALUES(?,?,?,?,0,NULL)",
+            (subject, attribute, source, removed),
+        )
     db.execute(
         """INSERT INTO claim_heads VALUES(?,?,?,?,?,?)
         ON CONFLICT(subject,attribute,source) DO UPDATE SET
