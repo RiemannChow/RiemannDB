@@ -38,7 +38,7 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .6A11.6 11.6 0 0 0 8.33 23.2c.58.1.8-.25.8-.56v-2.2c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.09-.71.09-.71 1.17.08 1.78 1.2 1.78 1.2 1.05 1.79 2.75 1.28 3.42.98.11-.76.42-1.28.75-1.58-2.59-.29-5.32-1.29-5.32-5.78 0-1.27.46-2.33 1.2-3.14-.12-.3-.52-1.5.12-3.09 0 0 .98-.31 3.2 1.2a11 11 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.59.24 2.79.12 3.09.74.81 1.2 1.87 1.2 3.14 0 4.5-2.74 5.48-5.34 5.77.42.36.79 1.07.79 2.15v3.25c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .6Z"/></svg></a>
     <button id="menu" aria-label="Table of contents" aria-expanded="false" aria-controls="chapters"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   </div>
-  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
+  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
 </nav>
 <div id="progress"></div>
 </header>
@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.6.0</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.7.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -67,7 +67,7 @@
 </section>
 </div>
 <div class="docs wrap">
-<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
+<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
 <article>
 <section id="start">
 <div class="kicker">Guide &nbsp;/&nbsp; 01</div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-0.6.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-0.7.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -177,7 +177,7 @@ with MemoryDB(":memory:") as db:
                      reinforce=False)
     print([(m.text, m.current) for m in rows])</code></pre>
 <h3>Entirely local execution</h3>
-<p>The SDK makes no network requests, downloads no models and keeps background maintenance off by default. Use one connection per thread. SQLite serializes writes. Pass <code>reinforce=False</code> to inspect results without taking a write lock for reinforcement.</p>
+<p>The core database makes no network requests, downloads no models and keeps background maintenance off by default. Use one connection per thread. SQLite serializes writes. Pass <code>reinforce=False</code> to inspect results without taking a write lock for reinforcement.</p>
 <h3>Compression under a storage budget</h3>
 <p>By default, a record becomes eligible for cold storage after seven days without reinforcement. Each float32 vector is scaled by its peak absolute value and quantized to int8. Its vector bytes shrink by 75% with a possible change in similarity. Attachments use lossless zlib only if the result is smaller.</p>
 <p>Under pressure, the oldest untouched records cool first. Eviction then favors removing historical versions before current ones, starting with the weakest in each group. Pins prevent automatic deletion. If the new row itself must be evicted or pins exceed the budget, the write raises <code>CapacityError</code> and rolls back.</p>
@@ -216,6 +216,26 @@ with MemoryDB("edge.db", policy=policy) as db:
     print(db.maintain())
     print(db.stats())</code></pre>
 <p>Set the policy when creating the file and omit it on subsequent opens. A conflicting policy raises <code>ValueError</code>. Run this initialization once. Pins take up space even after a newer observation supersedes them, so explicitly delete obsolete pins.</p>
+<h3 id="hardware">Jetson, Raspberry Pi and ROS 2</h3>
+<p>Start in the checkout on your device. Use the system Python that ships with your ROS 2 environment. This example uses Jazzy. For Humble, substitute humble in the setup path. Install the system venv package, rclpy, sensor_msgs and nav_msgs first.</p>
+<pre><code>source /opt/ros/jazzy/setup.bash
+python3 -m venv --system-site-packages .ros-venv
+source .ros-venv/bin/activate
+python -m pip install .
+riemanndb-device --directory . --profile auto</code></pre>
+<p>The probe creates a disposable file in the requested directory. It checks ingestion, backup, restore, spatial retrieval and integrity. With the Rust extension it also reloads a saved index. For hardware acceptance, add <code>--profile jetson --require-board</code> or <code>--profile raspberry-pi --require-board</code>. A mismatch in the ARM64 architecture or device tree fails the check.</p>
+<p>These starting budgets still need calibration on physical boards. The <code>auto</code> profile reads the Linux device tree and falls back to generic. Existing files keep their stored retention policy and logical budget.</p>
+<table><thead><tr><th>Profile</th><th>Logical / file cap</th><th>Cache / index</th><th>Queue / image cap</th></tr></thead>
+<tbody>
+<tr><td>generic</td><td>64 / 512 MiB</td><td>2 / 16 MiB</td><td>8 / 2 MiB</td></tr>
+<tr><td>raspberry-pi</td><td>96 / 512 MiB</td><td>4 / 32 MiB</td><td>8 / 2 MiB</td></tr>
+<tr><td>jetson</td><td>256 / 2048 MiB</td><td>16 / 128 MiB</td><td>16 / 4 MiB</td></tr>
+</tbody></table>
+<p>Check the selected topics and directory before starting. The following command records to a plaintext file in the current directory. For sensitive data, first install <code>python -m pip install ".[encryption]"</code> and append <code>-p key_file:=/run/secrets/robot.key</code>. Supply an owner-only file containing 32 random bytes. Only the file path is passed as a ROS parameter.</p>
+<pre><code>riemanndb-ros2 --ros-args -p database:=robot.db -p robot_id:=rover</code></pre>
+<p>Override topics with <code>image_topic</code>, <code>odometry_topic</code> and <code>imu_topic</code>. Run one recorder per robot. Robot ID, message kind, resolved topic and nanosecond timestamp identify an event. Change <code>robot_id</code> when clocks reset or you replay a different dataset. ROS uses DDS transport. Restrict communications to authorized devices.</p>
+<p>The recorder keeps compressed image bytes, odometry positions, angular velocities and linear accelerations. For images and IMU samples, it uses the latest already received pose at or before acquisition, up to <code>max_pose_age_s</code> (default 0.25 seconds). Use a common clock. Missing or stale poses leave the position unset. Positions stay in the odometry frame without TF transforms.</p>
+<p>The bounded queue drops incoming messages when full. A dedicated worker writes batches of up to eight. Logs report accepted, processed, dropped, invalid and rejected counts every five seconds. Normal shutdown drains the queue. Uncommitted messages can be lost on power failure. <a href="https://github.com/RiemannChow/RiemannDB/tree/main/integrations/ros2">ROS 2 package, configuration and tests ↗</a></p>
 </section>
 <section id="api">
 <div class="kicker">Guide &nbsp;/&nbsp; 06</div>
