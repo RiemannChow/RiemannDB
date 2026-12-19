@@ -21,6 +21,7 @@ def _parser():
         ("check", "verify indexes, checksums and database invariants"),
         ("backup", "write a verified snapshot to a new file"),
         ("restore", "restore a trusted backup to a new file"),
+        ("upgrade", "upgrade a trusted database into a new, verified file"),
         ("maintain", "run a retention pass including expiry and eviction"),
         ("rebuild", "recreate text and spatial indexes"),
         ("compact", "return unused pages to the filesystem"),
@@ -30,7 +31,7 @@ def _parser():
         sub.add_argument(
             "--key-file", type=Path, help="owner-only file containing 32 raw bytes"
         )
-        if cmd in ("backup", "restore"):
+        if cmd in ("backup", "restore", "upgrade"):
             sub.add_argument("destination", type=Path)
         if cmd == "backup":
             sub.add_argument("--destination-key-file", type=Path)
@@ -51,15 +52,12 @@ def _run(args):
         raise FileNotFoundError("expected a nonempty database")
     key = read_key_file(args.key_file) if args.key_file else None
     cmd = args.command
-    if cmd == "restore":
-        MemoryDB.restore(args.database, args.destination, key=key)
+    if cmd in ("restore", "upgrade"):
+        copy = MemoryDB.upgrade if cmd == "upgrade" else MemoryDB.restore
+        copy(args.database, args.destination, key=key)
         return {"ok": True}, 0
     readonly = cmd in ("status", "metrics")
-    # Verify the current format before allowing a maintenance command to write.
-    if not readonly:
-        with MemoryDB(args.database, key=key, read_only=True):
-            pass
-    with MemoryDB(args.database, key=key, read_only=readonly) as db:
+    with MemoryDB(args.database, key=key, read_only=readonly, auto_migrate=False) as db:
         if readonly:
             snapshot = db.metrics()
             gauges = snapshot["gauges"]

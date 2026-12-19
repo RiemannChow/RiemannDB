@@ -55,8 +55,11 @@ class MemoryDB:
         limits: ResourceLimits | None = None,
         key: bytes | None = None,
         read_only: bool = False,
+        auto_migrate: bool = True,
         clock: Callable[[], float] = time.time,
     ):
+        if type(auto_migrate) is not bool:
+            raise TypeError("auto_migrate must be a bool")
         self._native = retrieval.select_backend(backend)
         self._timings: dict[str, telemetry.Timing] = {}
         self._indexes: dict[str, retrieval.Index] = {}
@@ -85,7 +88,7 @@ class MemoryDB:
                         "INSERT INTO config(id,policy) VALUES(1,?)",
                         (json.dumps(asdict(policy or Policy())),),
                     )
-                if not read_only:
+                if not read_only and (version == 0 or auto_migrate):
                     schema.migrate(self._db)
                 schema.verify_format(self._db)
                 saved = self._db.execute("SELECT policy FROM config").fetchone()[0]
@@ -850,6 +853,14 @@ class MemoryDB:
             key=self._key if key is None else key,
             encrypt_plaintext=self._key is None and key is not None,
         )
+
+    @staticmethod
+    def upgrade(
+        source: str | Path, destination: str | Path, *, key: bytes | None = None
+    ) -> Path:
+        """Upgrade a trusted file into a new verified copy without editing the source."""
+        with closing(security.connect(source, read_only=True, key=key)) as original:
+            return recovery.snapshot(original, destination, key=key, include_legacy=True)
 
     @staticmethod
     def restore(

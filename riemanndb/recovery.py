@@ -71,7 +71,7 @@ def check(db: sqlite3.Connection) -> bool:
     if db.execute("""SELECT 1 FROM config WHERE replica IS NULL OR length(replica)!=32
         OR replica GLOB '*[^a-f0-9]*' OR replica IN (SELECT peer FROM sync_progress)
         UNION ALL SELECT 1 FROM outbox o LEFT JOIN memories m ON o.local_id=m.id
-        WHERE (m.id IS NULL)!=o.removed OR o.local_id IN (SELECT local_id FROM origins)
+        WHERE (m.id IS NULL AND o.removed=0) OR o.local_id IN (SELECT local_id FROM origins)
         LIMIT 1""").fetchone():
         raise IntegrityError("invalid replica or publication state")
     for key, data, compressed, digest in db.execute(
@@ -124,6 +124,7 @@ def snapshot(
     *,
     key: bytes | None = None,
     encrypt_plaintext: bool = False,
+    include_legacy: bool = False,
 ) -> Path:
     """Copy into a private sibling, validate it, then atomically publish a new name."""
     target = Path(destination).absolute()
@@ -131,7 +132,9 @@ def snapshot(
         raise FileExistsError(target)
     if source.in_transaction:
         raise RuntimeError("cannot copy during an open transaction")
-    if source.execute("PRAGMA user_version").fetchone()[0] not in range(2, schema.VERSION + 1):
+    if source.execute("PRAGMA user_version").fetchone()[0] not in range(
+        1 if include_legacy else 2, schema.VERSION + 1
+    ):
         raise ValueError("unsupported snapshot version")
     with tempfile.TemporaryDirectory(prefix=".riemanndb-", dir=target.parent) as tmp:
         stage = Path(tmp) / "snapshot"

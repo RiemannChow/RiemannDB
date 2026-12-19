@@ -60,6 +60,13 @@ def run(path, cycles):
                     db.maintain(max_rows=64)
                     assert db.get(1).pinned and db.read_payload(keys[0]) == events[0]["payload"]
                     usage = db.resource_usage()
+                    if cycle % 20 == 0:
+                        deadline = time.monotonic() + 10
+                        while not usage["maintenance_passes"]:
+                            if time.monotonic() > deadline:
+                                raise AssertionError("no background pass completed")
+                            time.sleep(0.01)
+                            usage = db.resource_usage()
                     peaks = max(peaks, usage["page_bytes"])
                     passes += usage["maintenance_passes"]
                     assert db.stats()["used_bytes"] <= policy.budget_bytes

@@ -267,3 +267,37 @@ function renderVerdict() {
 }
 all(".verdict input").forEach(slider => slider.addEventListener("input", renderVerdict));
 renderVerdict();
+
+// Read only numeric fields and fixed status values. Never insert report HTML.
+$("#reportData").addEventListener("input", event => {
+  const raw = event.target.value.trim();
+  const state = $("#reportStatus");
+  const fields = [$("#writeMs"), $("#queryMs"), $("#sampleCount")];
+  fields.forEach(field => { field.textContent = "—"; });
+  state.dataset.ok = "";
+  state.textContent = t("Awaiting report", "等待报告");
+  if (!raw) return;
+  try {
+    const report = JSON.parse(raw);
+    if (report.ok === false && typeof report.error === "string") {
+      state.dataset.ok = "no";
+      state.textContent = t("Run failed. Check the CLI error.", "运行失败，请检查命令行错误。");
+      return;
+    }
+    const numbers = [report.write_p95_ms, report.search_p95_ms, report.observations];
+    if (typeof report.ok !== "boolean" || !Array.isArray(report.over_budget) ||
+        report.ok !== (report.over_budget.length === 0) ||
+        !numbers.every(n => Number.isFinite(n) && n >= 0) ||
+        !Number.isSafeInteger(report.observations) || !report.observations ||
+        !["rust", "python"].includes(report.backend)) throw new Error();
+    fields.forEach((field, i) => {
+      field.textContent = i === 2 ? numbers[i].toLocaleString() : numbers[i].toFixed(3) + " ms";
+    });
+    state.dataset.ok = report.ok ? "yes" : "no";
+    const verdict = report.ok ? t("Checks passed", "检查通过") : t("Budget exceeded", "超出预算");
+    state.textContent = verdict + " · " + (report.backend === "rust" ? "Rust" : "Python");
+  } catch {
+    state.dataset.ok = "no";
+    state.textContent = t("Paste one complete acceptance report.", "请粘贴一份完整的验收报告。");
+  }
+});

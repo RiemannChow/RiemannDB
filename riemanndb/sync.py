@@ -49,14 +49,18 @@ def publish(db, keys, now):
         if db.execute("SELECT 1 FROM origins WHERE local_id=?", (key,)).fetchone():
             raise ValueError("cannot relay an imported observation")
         chain = intelligence.trace(db, key, now)
+        existing = db.execute("SELECT removed FROM outbox WHERE local_id=?", (key,)).fetchone()
+        if existing and not existing[0]:
+            continue
+        if existing or not all(node.current for node in chain):
+            raise ValueError("cannot publish a withdrawn or superseded observation")
         for node in chain[:-1]:
             if not db.execute(
                 "SELECT 1 FROM outbox WHERE local_id=? AND removed=0", (node.id,)
             ).fetchone():
                 raise ValueError("publish evidence before its claim")
-        if not db.execute("SELECT 1 FROM outbox WHERE local_id=?", (key,)).fetchone():
-            db.execute("INSERT INTO outbox(local_id) VALUES(?)", (key,))
-            count += 1
+        db.execute("INSERT INTO outbox(local_id) VALUES(?)", (key,))
+        count += 1
     return count
 
 

@@ -4,7 +4,7 @@ import hashlib
 import sqlite3
 import zlib
 
-VERSION = 6
+VERSION = 7
 APPLICATION_ID = 0x52444D42
 
 SCHEMA = [
@@ -134,6 +134,45 @@ def migrate(db: sqlite3.Connection) -> None:
         for statement in UPGRADE_V6:
             db.execute(statement)
         db.execute("PRAGMA user_version=6")
+        version = 6
+    if version == 6:
+        if db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
+            raise ValueError("not a RiemannDB database")
+        for statement in UPGRADE_V7:
+            db.execute(statement)
+        db.execute("PRAGMA user_version=7")
+
+
+# An offline receiver may have seen only a previous head. Withdrawing just
+# the latest ID would leave the older value current there. Keep local history
+# but append fresh withdrawal sequences for every earlier published version.
+_WITHDRAW_STALE = """INSERT OR REPLACE INTO outbox(local_id,removed)
+    SELECT o.local_id,1 FROM outbox o JOIN memories m ON m.id=o.local_id
+    WHERE o.removed=0 AND m.fact IN (SELECT fact FROM tombstones)
+    UNION ALL
+    SELECT o.local_id,1 FROM outbox o JOIN memories m ON m.id=o.local_id
+    JOIN claims c ON c.id=m.id JOIN claim_heads h ON h.subject=c.subject
+    AND h.attribute=c.attribute AND h.source=m.source
+    WHERE o.removed=0 AND h.head IS NULL"""
+
+UPGRADE_V7 = [
+    _WITHDRAW_STALE,
+    """CREATE TRIGGER withdraw_fact BEFORE DELETE ON memories
+       WHEN old.active=1 AND old.fact IS NOT NULL BEGIN
+        INSERT OR REPLACE INTO outbox(local_id,removed)
+        SELECT o.local_id,1 FROM memories m JOIN outbox o ON o.local_id=m.id
+        WHERE m.fact=old.fact AND m.id!=old.id AND o.removed=0;
+    END""",
+    """CREATE TRIGGER withdraw_claim BEFORE DELETE ON memories
+       WHEN EXISTS(SELECT 1 FROM claim_heads WHERE head=old.id) BEGIN
+        INSERT OR REPLACE INTO outbox(local_id,removed)
+        SELECT o.local_id,1 FROM claim_heads h JOIN claims c
+        ON c.subject=h.subject AND c.attribute=h.attribute
+        JOIN memories m ON m.id=c.id AND m.source=h.source
+        JOIN outbox o ON o.local_id=m.id
+        WHERE h.head=old.id AND m.id!=old.id AND o.removed=0;
+    END""",
+]
 
 
 # Only explicitly shared rows enter the outbox. A deletion replaces its entry
