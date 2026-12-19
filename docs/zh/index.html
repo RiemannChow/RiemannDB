@@ -38,7 +38,7 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .6A11.6 11.6 0 0 0 8.33 23.2c.58.1.8-.25.8-.56v-2.2c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.09-.71.09-.71 1.17.08 1.78 1.2 1.78 1.2 1.05 1.79 2.75 1.28 3.42.98.11-.76.42-1.28.75-1.58-2.59-.29-5.32-1.29-5.32-5.78 0-1.27.46-2.33 1.2-3.14-.12-.3-.52-1.5.12-3.09 0 0 .98-.31 3.2 1.2a11 11 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.59.24 2.79.12 3.09.74.81 1.2 1.87 1.2 3.14 0 4.5-2.74 5.48-5.34 5.77.42.36.79 1.07.79 2.15v3.25c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .6Z"/></svg></a>
     <button id="menu" aria-label="章节目录" aria-expanded="false" aria-controls="chapters"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   </div>
-  <div id="chapters" hidden><a href="#start">快速接入</a><a href="#replay">查询回放</a><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><a href="#api">Python API</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a></div>
+  <div id="chapters" hidden><a href="#start">快速接入</a><a href="#replay">查询回放</a><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><a href="#api">Python API</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#recovery">备份与恢复</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a></div>
 </nav>
 <div id="progress"></div>
 </header>
@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v0.4.0</div>
+    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v0.5.0</div>
     <h1>让机器人<br>记住身边的世界<em>.</em></h1>
     <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
     <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
@@ -67,7 +67,7 @@
 </section>
 </div>
 <div class="docs wrap">
-<aside><div><strong>开始使用</strong><a href="#start">快速接入</a><a href="#replay">查询回放</a><strong>工作原理</strong><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><strong>参考资料</strong><a href="#api">Python API</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">查看源代码 ↗</a></div></aside>
+<aside><div><strong>开始使用</strong><a href="#start">快速接入</a><a href="#replay">查询回放</a><strong>工作原理</strong><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><strong>参考资料</strong><a href="#api">Python API</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#recovery">备份与恢复</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">查看源代码 ↗</a></div></aside>
 <article>
 <section id="start">
 <div class="kicker">指南 &nbsp;/&nbsp; 01</div>
@@ -85,7 +85,7 @@ python3 -m unittest discover -v</code></pre>
       <pre><code># 开发机
 python -m pip wheel --no-deps . -w dist
 # 设备端，进入复制来的 wheel 所在目录
-python -m pip install --no-index riemanndb-0.4.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-0.5.0-py3-none-any.whl</code></pre>
       <h3>写入并找回第一条记忆</h3>
       <pre><code class="python">from riemanndb import MemoryDB
 
@@ -230,7 +230,7 @@ with MemoryDB("edge.db", policy=policy) as db:
         <dt id="api-get">get(key) → Memory | None</dt><dd>按 ID 查看当前或历史记录，不强化。已过期或不存在时返回 None。</dd>
         <dt id="api-read_payload">read_payload(key) → bytes</dt><dd>按需解压并读取附件。没有附件时返回空字节串，已过期或不存在时抛出 KeyError。</dd>
         <dt id="api-forget">forget(key) → bool</dt><dd>删除指定记录、持久化索引项与附件，包含固定记录。返回是否成功删除。</dd>
-        <dt id="api-maintain">maintain() → dict</dt><dd>主动执行一次维护，返回 expired、cooled、saved_bytes 和 evicted。可选后台分批执行。</dd>
+        <dt id="api-maintain">maintain(max_rows=None) → dict</dt><dd>主动执行一次维护，返回 expired、warmed、cooled、archived、saved_bytes 和 evicted。可选后台分批执行。</dd>
         <dt id="api-stats">stats() → dict</dt><dd>查看 records、cold、used_bytes 和 budget_bytes。统计包含等待清理的过期记录。</dd>
         <dt id="api-compact">compact() → None</dt><dd>使用 VACUUM 重建文件，归还空闲页。会占用写锁和额外临时空间。</dd>
       </dl>
@@ -243,6 +243,35 @@ with MemoryDB("edge.db", policy=policy) as db:
         <tr><td>forget_below</td><td>0.02</td><td>范围 [0, 0.1)，0 关闭到期遗忘</td></tr>
       <tr><td>retry_window_s</td><td>30 天</td><td>删除后的重试保护期，从首次写入开始计时</td></tr>
 </tbody></table>
+<h3 id="evidence">证据链与冲突推理</h3>
+<p>摄像头在茶几上看到了钥匙，语音却说钥匙在抽屉里。拖动滑块，观察两种来源的可信度如何影响结果。两条观测来自同一时刻，最低分数为 0.60，冲突容差为 0.10。</p>
+<div class="verdict">
+<div class="scores">
+<label for="camTrust">前置摄像头 · 茶几<output id="camScore">0.900</output></label>
+<div class="track"><span id="camBar"></span></div>
+<div class="adjust"><span>来源可信度</span><input id="camTrust" type="range" min="0" max="100" value="100"><output id="camWeight">1.00</output></div>
+<label for="micTrust">语音 · 抽屉<output id="micScore">0.425</output></label>
+<div class="track"><span id="micBar"></span></div>
+<div class="adjust"><span>来源可信度</span><input id="micTrust" type="range" min="0" max="100" value="50"><output id="micWeight">0.50</output></div>
+</div>
+<div class="verdict-result" aria-live="polite"><span id="decision">probable</span><b id="chosen">最可能在茶几</b></div>
+</div>
+<pre><code class="python">from riemanndb import MemoryDB
+
+with MemoryDB(":memory:", clock=lambda: 100) as db:
+    photo = db.remember("茶几上的钥匙", source="front", modality="image")
+    db.claim("钥匙", "位置", "茶几", source="vision",
+             confidence=0.90, evidence=[photo], valid_for_s=60)
+    db.claim("钥匙", "位置", "抽屉", source="voice",
+             confidence=0.85, event_id="utterance-7")
+    db.set_source_trust("voice", 0.5)
+    answer = db.recall("钥匙", "位置", include_evidence=True)
+    print(answer.status, answer.value)  # probable 茶几</code></pre>
+<p>使用 <code>claim(subject, property, value, source=…, confidence=…)</code> 写入结构化判断。这三个字段均为字符串，按原文比较。<code>evidence</code> 可以引用较早写入的图片、音频或其他判断。<code>trace(id)</code> 依次返回依赖记录，缺失或过期时抛出 KeyError。<code>valid_for_s</code> 从观测时间起算，独立于记忆保留期。</p>
+<p>每个来源对同一属性只保留一票，以观测时间、置信度和 ID 决出。删除当前判断后，旧判断不会重新生效。<code>set_source_trust()</code> 可随时调整来源权重，默认 1，设为 0 可停用。升级前的记录没有来源信息，使用 <code>None</code> 表示。</p>
+<p class="formula">单条证据得分 = 置信度 × 来源权重 × 2<sup>−观测年龄 / 半衰期</sup></p>
+<p>一条证据链取最低分。对同一个值，按分数从高到低选取来源互不重叠的证据链，合并为 <code>1 − ∏(1 − 得分)</code>。已被取代、删除或过期的证据不参与判断。<code>half_life_s</code> 默认取库内策略。得分用于比较，未经真实设备校准，不能直接解释为正确概率。</p>
+<p>调用 <code>recall()</code> 不会强化记忆。最高分低于 <code>min_confidence</code> 时返回 <code>unknown</code>。前两名分差不超过 <code>conflict_margin</code> 时返回 <code>conflict</code>。只有 <code>probable</code> 会给出非空值。检查 <code>answer.candidates</code> 可查看各候选的得分、独立票数和可选证据。<code>answer.confidence</code> 始终表示最高分。原有的 <code>remember(fact=…)</code> 仍按时间选最新版本，<code>search()</code> 返回观测记录。</p>
 <h3 id="vector-search">精确检索与 HNSW 近似检索</h3>
 <p>默认执行精确检索。<code>backend="auto"</code> 优先使用兼容的 Rust 扩展，否则使用 Python 标准库。也可指定 <code>"python"</code> 或 <code>"rust"</code>。要构建扩展，请在开发机准备 CPython 3.10+ 和 Rust 1.88+，从仓库根目录执行以下安装命令。</p>
 <pre><code>python -m pip install . ./native</code></pre>
@@ -285,7 +314,7 @@ with MemoryDB("field.db", limits=limits, policy=policy) as db:
 <p>热数据保留原始精度。进入温层时尝试快速无损压缩附件，进入冷层后向量转为 int8，归档时尝试更高压缩率。只在节省空间时替换附件。温层和归档默认关闭。强化推迟后续转换，不能还原向量精度。用 <code>Memory.tier</code> 查看分层。</p>
 <p>文件数据库可启动一个独立连接定时维护，关闭数据库或调用 <code>stop_maintenance()</code> 会等待线程退出并报告异常。也可手动调用 <code>maintain(max_rows=32)</code>。批次限制清理和转换条数，写入仍同步清理过期记录并执行容量检查。单条大附件可能耗时较长。</p>
 <h3 id="recovery">可靠性与恢复</h3>
-<p>首次打开 v0.1 至 v0.3 数据库会单向升级到格式 3，v0.1 还需读取附件建立校验值。升级前先关闭所有连接并备份原文件。SQLite 重开时自动处理残留的事务日志。本版本请求 EXTRA 同步和 fullfsync，实际持久性取决于操作系统、文件系统和设备的刷盘支持。</p>
+<p>首次打开 v0.1 至 v0.4 数据库会单向升级到格式 4，v0.1 还需读取附件建立校验值。升级前先关闭所有连接并备份原文件。SQLite 重开时自动处理残留的事务日志。本版本请求 EXTRA 同步和 fullfsync，实际持久性取决于操作系统、文件系统和设备的刷盘支持。</p>
 <p>提供 <code>event_id</code> 启用幂等。<code>source</code> 默认为 default。同一来源与事件 ID 重试时，内容一致返回原 ID，冲突抛出 EventConflictError。删除后的保护期从首次入库算起，期内重试抛出 EventGoneError。删除当前事实后，时间戳不晚于该记录的观测仅进入历史。升级前已删除的事实无法补建标记。</p>
 <pre><code class="python">from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -302,7 +331,7 @@ with TemporaryDirectory() as work:
     with MemoryDB(restored) as copy:
         assert copy.check_integrity()
         assert copy.get(key).text == "Door"</code></pre>
-<p>备份和恢复仅发布到支持硬链接的新文件路径，支持可信的格式 2 或 3 快照，旧快照只升级恢复副本。<code>health_check()</code> 报告 SQLite 快检、页大小总计和容量。<code>check_integrity()</code> 检查外键、全文与空间索引、附件校验值和用量，失败会抛出异常。先保留原文件，再用 <code>rebuild_indexes()</code> 重建派生索引。深度检查与重建会占用写锁。逻辑预算另计每条幂等记录的 64 字节，删除标记与索引占用额外磁盘空间。</p>
+<p>备份和恢复仅发布到支持硬链接的新文件路径，支持可信的格式 2、3 或 4 快照，旧快照只升级恢复副本。<code>health_check()</code> 报告 SQLite 快检、页大小总计和容量。<code>check_integrity()</code> 检查外键、全文与空间索引、附件校验值和用量，失败会抛出异常。先保留原文件，再用 <code>rebuild_indexes()</code> 重建派生索引。深度检查与重建会占用写锁。逻辑预算另计每条幂等记录的 64 字节，删除标记与索引占用额外磁盘空间。</p>
 </section>
 <section id="limits">
 <div class="kicker">指南 &nbsp;/&nbsp; 07</div>

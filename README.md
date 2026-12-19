@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.4.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.5.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -41,7 +41,7 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 
 ## How it works
 
-| Capability | Behavior in v0.4.0 |
+| Capability | Behavior in v0.5.0 |
 | --- | --- |
 | Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
 | Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |
@@ -51,6 +51,26 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 | Compression | Cold vectors are quantized from float32 to int8. Payloads use lossless zlib when smaller. Capacity pressure triggers compression before eviction. |
 
 ![Application, Python API, write and retrieval paths, maintenance and SQLite](docs/architecture.svg)
+
+## Evidence and conflicting claims
+
+Use `claim()` to record what each source believes. `recall()` weighs trust, age and supporting observations. It withholds the value when evidence is weak or contradictory. Existing `fact` writes retain their time-based rule.
+
+```python
+from riemanndb import MemoryDB
+
+with MemoryDB(":memory:", clock=lambda: 100) as db:
+    photo = db.remember("Keys on the table", source="front", modality="image")
+    db.claim("keys", "location", "Table", source="vision",
+             confidence=0.90, evidence=[photo], valid_for_s=60)
+    db.claim("keys", "location", "Drawer", source="voice",
+             confidence=0.85, event_id="utterance-7")
+    db.set_source_trust("voice", 0.5)
+    answer = db.recall("keys", "location", include_evidence=True)
+    print(answer.status, answer.value)  # probable Table
+```
+
+[Interactive guide and scoring](https://riemannchow.github.io/RiemannDB/#evidence)
 
 ## Vector search
 
@@ -62,7 +82,7 @@ To opt in to approximate search after ingesting vectors, call `db.build_vector_i
 
 ## Reliability and recovery
 
-Opening a v0.1–v0.3 database upgrades it to format 3 in a one-way transaction. Back up the closed database first. Upgrading v0.1 also reads existing media to establish checksums. SQLite handles hot-journal recovery. Use a reliable local filesystem and storage that honors flushes.
+Opening a v0.1–v0.4 database upgrades it to format 4 in a one-way transaction. Back up the closed database first. Upgrading v0.1 also reads existing media to establish checksums. SQLite handles hot-journal recovery. Use a reliable local filesystem and storage that honors flushes.
 
 Pass `source` and `event_id` to `remember()` to make retries idempotent. The same observation returns its original ID. Different content raises `EventConflictError`. Removed events raise `EventGoneError` within the configured retry window, measured from first ingestion (30 days by default). A deleted fact stays unknown until a strictly newer observation arrives.
 

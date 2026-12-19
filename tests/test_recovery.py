@@ -235,7 +235,7 @@ class RecoveryTests(unittest.TestCase):
         with MemoryDB(self.path) as db:
             self.assertEqual(db.read_payload(1), b"audio")
             self.assertTrue(db.check_integrity())
-            self.assertEqual(db.health_check()["schema_version"], 3)
+            self.assertEqual(db.health_check()["schema_version"], 4)
 
     def test_sqlite_full(self):
         with MemoryDB(self.path) as db:
