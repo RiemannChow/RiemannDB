@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package format="3">
   <name>riemanndb_ros</name>
-  <version>0.7.0</version>
+  <version>0.8.0</version>
   <description>Local, bounded recording of odometry, camera and IMU observations.</description>
   <maintainer email="RiemannChow@users.noreply.github.com">RiemannDB maintainers</maintainer>
   <license>Apache-2.0</license>

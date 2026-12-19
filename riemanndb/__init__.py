@@ -8,6 +8,7 @@ from .recovery import IntegrityError
 from .resources import ResourceLimits
 from .retention import CapacityError
 from .security import EncryptionError
+from .sync import SyncResult
 
 __all__ = [
     "Candidate",
@@ -22,5 +23,6 @@ __all__ = [
     "Policy",
     "Recall",
     "ResourceLimits",
+    "SyncResult",
 ]
-__version__ = "0.7.0"
+__version__ = "0.8.0"

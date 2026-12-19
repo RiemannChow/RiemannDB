@@ -68,6 +68,12 @@ def check(db: sqlite3.Connection) -> bool:
         WHERE h.source IS NULL OR m.observed>h.observed OR c.valid_until<=m.observed
         LIMIT 1""").fetchone():
         raise IntegrityError("invalid claim state")
+    if db.execute("""SELECT 1 FROM config WHERE replica IS NULL OR length(replica)!=32
+        OR replica GLOB '*[^a-f0-9]*' OR replica IN (SELECT peer FROM sync_progress)
+        UNION ALL SELECT 1 FROM outbox o LEFT JOIN memories m ON o.local_id=m.id
+        WHERE (m.id IS NULL)!=o.removed OR o.local_id IN (SELECT local_id FROM origins)
+        LIMIT 1""").fetchone():
+        raise IntegrityError("invalid replica or publication state")
     for key, data, compressed, digest in db.execute(
         """SELECT id,payload,compressed,digest FROM memories LEFT JOIN media USING(id)
            WHERE payload IS NOT NULL OR digest IS NOT NULL"""

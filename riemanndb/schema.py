@@ -4,7 +4,7 @@ import hashlib
 import sqlite3
 import zlib
 
-VERSION = 5
+VERSION = 6
 APPLICATION_ID = 0x52444D42
 
 SCHEMA = [
@@ -127,6 +127,38 @@ def migrate(db: sqlite3.Connection) -> None:
         db.execute("CREATE INDEX evidence_parent ON evidence(parent)")
         db.execute("CREATE INDEX claims_by_subject ON claims(subject, attribute)")
         db.execute("PRAGMA user_version=5")
+        version = 5
+    if version == 5:
+        if db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
+            raise ValueError("not a RiemannDB database")
+        for statement in UPGRADE_V6:
+            db.execute(statement)
+        db.execute("PRAGMA user_version=6")
+
+
+# Only explicitly shared rows enter the outbox. A deletion replaces its entry
+# with a later content-free marker, including deletes by TTL and eviction.
+UPGRADE_V6 = [
+    "ALTER TABLE config ADD COLUMN replica TEXT",
+    "UPDATE config SET replica=lower(hex(randomblob(16)))",
+    """CREATE TABLE outbox (
+        seq INTEGER PRIMARY KEY AUTOINCREMENT, local_id INTEGER NOT NULL UNIQUE,
+        removed INTEGER NOT NULL DEFAULT 0 CHECK(removed IN (0,1))
+    )""",
+    """CREATE TRIGGER retract AFTER DELETE ON memories
+       WHEN EXISTS (SELECT 1 FROM outbox WHERE local_id=old.id) BEGIN
+        DELETE FROM outbox WHERE local_id=old.id;
+        INSERT INTO outbox(local_id,removed) VALUES(old.id,1);
+    END""",
+    """CREATE TABLE sync_progress (
+        peer TEXT PRIMARY KEY, cursor INTEGER NOT NULL CHECK(cursor >= 0)
+    ) WITHOUT ROWID""",
+    """CREATE TABLE origins (
+        local_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
+        peer TEXT NOT NULL REFERENCES sync_progress(peer), remote_id INTEGER NOT NULL,
+        UNIQUE(peer,remote_id)
+    )""",
+]
 
 
 # Preserve source-specific watermarks after deletion. Evidence IDs deliberately

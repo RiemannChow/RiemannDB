@@ -1,0 +1,218 @@
+"""Opt-in, ordered, one-hop change feeds between trusted local databases."""
+
+from __future__ import annotations
+
+import base64
+import hmac
+import json
+import re
+import struct
+from dataclasses import dataclass
+
+from . import intelligence, recovery, security
+from .model import finite
+from .retention import CapacityError
+
+MAX_PACKET = 32 * 1024**2
+MAX_ROWS = 512
+_DOMAIN = b"RiemannDB-feed-v1\x00"
+
+
+@dataclass(frozen=True)
+class SyncResult:
+    """Durable cursor to acknowledge, with counts for this transaction only."""
+
+    cursor: int
+    inserted: int = 0
+    removed: int = 0
+    skipped: int = 0
+
+
+def _integer(value, minimum=1, maximum=2**63 - 1):
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError("invalid change feed integer")
+    return value
+
+
+def cursor(db, peer):
+    if not isinstance(peer, str) or not re.fullmatch("[a-f0-9]{32}", peer):
+        raise ValueError("expected a replica ID")
+    row = db.execute("SELECT cursor FROM sync_progress WHERE peer=?", (peer,)).fetchone()
+    return row[0] if row else 0
+
+
+def publish(db, keys, now):
+    """Enrol observations without silently disclosing their dependencies."""
+    count = 0
+    for key in keys:
+        _integer(key)
+        if db.execute("SELECT 1 FROM origins WHERE local_id=?", (key,)).fetchone():
+            raise ValueError("cannot relay an imported observation")
+        chain = intelligence.trace(db, key, now)
+        for node in chain[:-1]:
+            if not db.execute(
+                "SELECT 1 FROM outbox WHERE local_id=? AND removed=0", (node.id,)
+            ).fetchone():
+                raise ValueError("publish evidence before its claim")
+        if not db.execute("SELECT 1 FROM outbox WHERE local_id=?", (key,)).fetchone():
+            db.execute("INSERT INTO outbox(local_id) VALUES(?)", (key,))
+            count += 1
+    return count
+
+
+def _describe(db, key, now):
+    try:
+        chain = intelligence.trace(db, key, now)
+    except KeyError:
+        return None
+    node = chain[-1]
+    row = db.execute("SELECT * FROM memories WHERE id=?", (key,)).fetchone()
+    vector = row["vector"]
+    if vector:
+        fmt = f"{len(vector)}b" if row["cold"] else f"<{len(vector) // 4}f"
+        vector = struct.unpack(fmt, vector)
+    props = {
+        "text": row["text"],
+        "source": row["source"] or "default",
+        "modality": row["modality"],
+        "metadata": json.loads(row["metadata"]),
+        "episode": row["episode"],
+        "observed_at": row["observed"],
+        "frame": row["frame"],
+        "position": None if row["x"] is None else [row["x"], row["y"], row["z"]],
+        "fact": row["fact"],
+        "confidence": row["confidence"],
+        "importance": row["importance"],
+        "vector": vector,
+        "space": row["space"] or "default",
+    }
+    media = db.execute(
+        """SELECT payload,compressed,digest FROM memories LEFT JOIN media USING(id)
+        WHERE id=?""",
+        (key,),
+    ).fetchone()
+    props["payload"] = base64.b64encode(recovery.unpack_payload(*media)).decode("ascii")
+    claim = None
+    if node.subject is not None:
+        claim = [node.subject, node.property, node.valid_until, node.parents]
+    return [props, claim, row["expires"]]
+
+
+def export(db, replica, now, after, limit, secret, max_bytes):
+    security.raw_key(secret)
+    _integer(after, 0)
+    _integer(limit, 1, MAX_ROWS)
+    _integer(max_bytes, 1, MAX_PACKET)
+    entries = []
+    header = f'["{replica}",{after},['.encode()
+    size = len(header) + 2 + len(_DOMAIN) + 32
+    for seq, key, removed in db.execute(
+        "SELECT seq,local_id,removed FROM outbox WHERE seq>? ORDER BY seq LIMIT ?",
+        (after, limit),
+    ):
+        value = None if removed else _describe(db, key, now)
+        item = json.dumps(
+            [seq, key, value], ensure_ascii=False, allow_nan=False, separators=(",", ":")
+        ).encode()
+        size += len(item) + bool(entries)
+        if size > max_bytes:
+            if entries:
+                break
+            raise CapacityError("one change exceeds the packet limit")
+        entries.append(item)
+    if not entries:
+        return None
+    body = _DOMAIN + header + b",".join(entries) + b"]]"
+    return hmac.digest(secret, body, "sha256") + body
+
+
+def _decode(packet, peer, secret):
+    security.raw_key(secret)
+    if type(packet) is not bytes or not 32 < len(packet) <= MAX_PACKET:
+        raise ValueError("invalid change packet size")
+    body = packet[32:]
+    if not hmac.compare_digest(packet[:32], hmac.digest(secret, body, "sha256")):
+        raise ValueError("change authentication failed")
+    if not body.startswith(_DOMAIN):
+        raise ValueError("unsupported change format")
+    sender, after, entries = json.loads(body[len(_DOMAIN) :])
+    if sender != peer:
+        raise ValueError("unexpected replica")
+    seq = _integer(after, 0)
+    _integer(len(entries), 1, MAX_ROWS)
+    for change, key, _ in entries:
+        seq = _integer(change, seq + 1)
+        _integer(key)
+    return after, entries
+
+
+def _local(db, peer, key):
+    row = db.execute(
+        "SELECT local_id FROM origins WHERE peer=? AND remote_id=?", (peer, _integer(key))
+    ).fetchone()
+    return row[0] if row else None
+
+
+def _insert(owner, db, peer, key, value, now):
+    props, claim, expiry = value
+    if expiry is not None and finite(expiry, "expiry") <= now:
+        return None
+    assertion = None
+    if claim is not None:
+        subject, attribute, until, evidence = claim
+        if until is not None and finite(until, "valid_until") <= now:
+            return None
+        parents = []
+        for remote in evidence:
+            parent = _local(db, peer, remote)
+            if parent is None:
+                return None
+            try:
+                intelligence.trace(db, parent, now)
+            except KeyError:
+                return None
+            parents.append(parent)
+        ttl = None if until is None else until - props["observed_at"]
+        assertion = (subject, attribute, props["text"], ttl, tuple(parents))
+    props["source"] = f"{peer}/{props['source']}"
+    props["payload"] = base64.b64decode(props["payload"], validate=True)
+    # Local pinning, hit counts and trust are never inherited from another device.
+    local = owner._insert(db, now, assertion, (peer, key), pinned=False, **props)
+    if expiry is not None:
+        db.execute(
+            """UPDATE memories SET expires=? WHERE id=? AND
+                     (expires IS NULL OR expires>?)""",
+            (expiry, local, expiry),
+        )
+    return local
+
+
+def apply(owner, db, packet, peer, secret):
+    progress = cursor(db, peer)
+    if owner.replica_id == peer:
+        raise ValueError("cannot import from the same database lineage")
+    after, entries = _decode(packet, peer, secret)
+    last = entries[-1][0]
+    if last <= progress:
+        return SyncResult(progress)
+    if after != progress:
+        raise ValueError("cursor mismatch: request a packet from the committed cursor")
+    now = owner._before_write(db)
+    db.execute("INSERT OR IGNORE INTO sync_progress VALUES(?,0)", (peer,))
+    added = []
+    withdrawn = [_local(db, peer, key) for _, key, value in entries if value is None]
+    removed = security.purge_many(db, [key for key in withdrawn if key is not None])
+    skipped = 0
+    for _, key, value in entries:
+        if value is None:
+            continue
+        local = _insert(owner, db, peer, key, value, now)
+        if local is None:
+            skipped += 1
+        else:
+            added.append(local)
+    for local in added:
+        if not db.execute("SELECT 1 FROM memories WHERE id=?", (local,)).fetchone():
+            raise CapacityError("change batch displaced an earlier observation")
+    db.execute("UPDATE sync_progress SET cursor=? WHERE peer=?", (last, peer))
+    return SyncResult(last, len(added), removed, skipped)

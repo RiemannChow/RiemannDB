@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.7.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.8.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -41,7 +41,7 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 
 ## How it works
 
-| Capability | Behavior in v0.7.0 |
+| Capability | Behavior in v0.8.0 |
 | --- | --- |
 | Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
 | Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |
@@ -88,7 +88,7 @@ Create an encrypted copy with `db.backup(new_path, key=new_key)`. Use `db.purge(
 
 ## Reliability and recovery
 
-Opening a v0.1–v0.5 database upgrades it to format 5 in a one-way transaction. Back up the closed database first. Upgrading v0.1 also reads existing media to establish checksums. SQLite handles hot-journal recovery. Use a reliable local filesystem and storage that honors flushes.
+Opening a v0.1–v0.7 database upgrades it to format 6 in a one-way transaction. Back up the closed database first. Upgrading v0.1 also reads existing media to establish checksums. SQLite handles hot-journal recovery. Use a reliable local filesystem and storage that honors flushes.
 
 Pass `source` and `event_id` to `remember()` to make retries idempotent. The same observation returns its original ID. Different content raises `EventConflictError`. Removed events raise `EventGoneError` within the configured retry window, measured from first ingestion (30 days by default). A deleted fact stays unknown until a strictly newer observation arrives.
 
@@ -104,6 +104,10 @@ Source your ROS 2 setup.bash and install the SDK into a Python environment with 
 riemanndb-device --directory . --profile auto
 riemanndb-ros2 --ros-args -p database:=robot.db -p robot_id:=rover
 ```
+
+## Offline device sync
+
+Choose local observations with publish(). Publish evidence before the claims that use it. Resume from sync_cursor() on the receiver. Replaying a packet has no effect. Your application transports the authenticated plaintext packets over a protected channel or encrypted media. [Sync example](https://riemannchow.github.io/RiemannDB/#sync)
 
 ## Device resources
 

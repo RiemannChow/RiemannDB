@@ -43,7 +43,9 @@ def redaction(db, identity):
     return None
 
 
-def choose_head(db: sqlite3.Connection, fact: str, observed: float, confidence: float) -> bool:
+def choose_head(
+    db: sqlite3.Connection, fact: str, observed: float, confidence: float, origin=None
+) -> bool:
     """After removal, only a strictly later observation can re-establish a fact."""
     removed = redaction(db, ("fact", fact))
     if removed is not None:
@@ -54,10 +56,19 @@ def choose_head(db: sqlite3.Connection, fact: str, observed: float, confidence: 
             return False
         db.execute("DELETE FROM tombstones WHERE fact=?", (fact,))
     head = db.execute(
-        "SELECT observed,confidence FROM memories WHERE fact=? AND active=1", (fact,)
+        """SELECT observed,confidence,id,peer,remote_id FROM memories
+        LEFT JOIN origins ON id=local_id WHERE fact=? AND active=1""",
+        (fact,),
     ).fetchone()
-    if head and (observed, confidence) < tuple(head):
-        return False
+    if head:
+        if (observed, confidence) < (head[0], head[1]):
+            return False
+        if (observed, confidence) == (head[0], head[1]) and (origin or head[3]):
+            # Use the same tie-breaker regardless of arrival order on each device.
+            local = db.execute("SELECT replica FROM config").fetchone()[0]
+            previous = (head[3] or local, head[4] or head[2])
+            if (origin or (local, 2**63)) < previous:
+                return False
     if head:
         db.execute("UPDATE memories SET active=0 WHERE fact=? AND active=1", (fact,))
     return True
