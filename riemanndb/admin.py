@@ -79,7 +79,7 @@ def _run(args):
             if args.database_bytes is not None:
                 page_metrics(
                     gauges,
-                    db._db.execute("PRAGMA page_size").fetchone()[0],
+                    int(db._db.execute("PRAGMA page_size").fetchone()[0]),
                     min(
                         args.database_bytes, gauges.get("page_limit_bytes", args.database_bytes)
                     ),

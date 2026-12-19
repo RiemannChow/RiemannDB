@@ -26,7 +26,7 @@ def configure(db, limit, reserve):
         return
     if type(limit) is not int or not reserve < limit < 2**63:
         raise ValueError("expected a byte limit greater than the reserve")
-    page = db.execute("PRAGMA page_size").fetchone()[0]
+    page = int(db.execute("PRAGMA page_size").fetchone()[0])
     db.execute("""CREATE TABLE IF NOT EXISTS storage_policy (
         id INTEGER PRIMARY KEY CHECK(id=1), ceiling INTEGER NOT NULL,
         reserve INTEGER NOT NULL CHECK(reserve>=0 AND reserve<ceiling))""")
@@ -39,7 +39,7 @@ def configure(db, limit, reserve):
 def check_reserve(db, limit, reserve):
     if not reserve:
         return
-    page = db.execute("PRAGMA page_size").fetchone()[0]
+    page = int(db.execute("PRAGMA page_size").fetchone()[0])
     live = (
         db.execute("PRAGMA page_count").fetchone()[0]
         - db.execute("PRAGMA freelist_count").fetchone()[0]

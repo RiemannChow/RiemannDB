@@ -2,6 +2,7 @@ import json
 import secrets
 import tempfile
 import unittest
+from importlib.util import find_spec
 from pathlib import Path
 
 from riemanndb import CapacityError, IntegrityError, MemoryDB, Policy, ResourceLimits
@@ -52,6 +53,17 @@ class GovernanceTests(unittest.TestCase):
             a.set_storage_budget(None)
             a.remember("accepted", payload=bytes(600 * 1024))
             self.assertTrue(a.check_integrity())
+
+    @unittest.skipUnless(find_spec("sqlcipher3"), "requires SQLCipher")
+    def test_encrypted_budget_survives_snapshot(self):
+        key = secrets.token_bytes(32)
+        with MemoryDB(self.path, key=key) as db:
+            db.set_storage_budget(8 << 20, reserve_bytes=1 << 20)
+            db.remember("frame", metadata={"view": "front"}, vector=[0, 1])
+            copy = db.backup(self.path.with_name("backup.db"))
+        with MemoryDB(copy, key=key) as db:
+            self.assertEqual(db.storage_report()["page_limit_bytes"], 8 << 20)
+            self.assertTrue(db.check_integrity())
 
     def test_damage_blocks_check_and_snapshot(self):
         cases = [
