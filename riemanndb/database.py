@@ -12,7 +12,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from . import codec, events, recovery, retention, retrieval, schema
+from . import codec, events, intelligence, recovery, retention, retrieval, schema
 from .model import Memory, Point, Policy, finite, priority, unit
 from .resources import MaintenanceWorker, ResourceLimits
 
@@ -195,6 +195,97 @@ class MemoryDB:
         elif row and row[0] != length:
             raise ValueError(f"{space!r} expects {row[0]} dimensions, got {length}")
 
+    def set_source_trust(self, source: str, trust: float) -> None:
+        """Persist a source weight. A change applies to existing evidence on next read."""
+        with self._transaction() as db:
+            db.execute(
+                """INSERT INTO source_trust VALUES(?,?) ON CONFLICT(source)
+                DO UPDATE SET trust=excluded.trust""",
+                (_name(source, "source"), unit(trust, "trust")),
+            )
+
+    def claim(
+        self,
+        subject: str,
+        property: str,
+        value: str,
+        *,
+        source: str,
+        confidence: float,
+        observed_at: float | None = None,
+        valid_for_s: float | None = None,
+        evidence: Iterable[int] = (),
+        event_id: str | None = None,
+        importance: float = 0.5,
+        pinned: bool = False,
+    ) -> int:
+        """Record a structured assertion and link it to prior local evidence."""
+        subject = _name(subject, "subject")
+        attribute = _name(property, "property")
+        value = _name(value, "value")
+        if valid_for_s is not None:
+            valid_for_s = finite(valid_for_s, "valid_for_s")
+            if valid_for_s <= 0:
+                raise ValueError("valid_for_s must be positive")
+        parents = tuple(evidence)
+        if any(type(i) is not int or not 0 < i < 2**63 for i in parents):
+            raise ValueError("evidence must contain positive observation IDs")
+        parents = tuple(sorted(set(parents)))
+        with self._transaction() as db:
+            now = self._before_write(db)
+            if observed_at is not None and finite(observed_at, "observed_at") > now:
+                raise ValueError("a claim cannot be observed in the future")
+            return self._insert(
+                db,
+                now,
+                (subject, attribute, value, valid_for_s, parents),
+                value,
+                source=source,
+                confidence=confidence,
+                observed_at=observed_at,
+                importance=importance,
+                pinned=pinned,
+                event_id=event_id,
+                modality="claim",
+            )
+
+    def trace(self, key: int) -> tuple[intelligence.Evidence, ...]:
+        """Read the complete evidence DAG in ID order. Missing links raise KeyError."""
+        with self._transaction(write=False) as db:
+            return intelligence.trace(db, key, finite(self._clock(), "clock"))
+
+    def recall(
+        self,
+        subject: str,
+        property: str,
+        *,
+        min_confidence: float = 0.6,
+        conflict_margin: float = 0.1,
+        half_life_s: float | None = None,
+        include_evidence: bool = False,
+    ) -> intelligence.Recall:
+        """Resolve live claims without reinforcing observations or changing stored heads."""
+        half_life = (
+            self.policy.half_life_s
+            if half_life_s is None
+            else finite(half_life_s, "half_life_s")
+        )
+        if not isinstance(include_evidence, bool):
+            raise TypeError("include_evidence must be a bool")
+        if half_life <= 0:
+            raise ValueError("half_life_s must be positive")
+        with self._transaction(write=False) as db:
+            return intelligence.resolve(
+                db,
+                _name(subject, "subject"),
+                _name(property, "property"),
+                finite(self._clock(), "clock"),
+                unit(min_confidence, "min_confidence"),
+                unit(conflict_margin, "conflict_margin"),
+                half_life,
+                include_evidence,
+            )
+
     def remember(
         self,
         text: str,
@@ -225,6 +316,7 @@ class MemoryDB:
             return self._insert(
                 db,
                 now,
+                None,
                 text=text,
                 modality=modality,
                 payload=payload,
@@ -254,7 +346,7 @@ class MemoryDB:
         """Commit a batch with a common ingestion time or roll back every write."""
         with self._transaction() as db:
             now = self._before_write(db)
-            keys = [self._insert(db, now, **observation) for observation in observations]
+            keys = [self._insert(db, now, None, **observation) for observation in observations]
             for start in range(0, len(keys), 500):
                 chunk = set(keys[start : start + 500])
                 marks = ",".join("?" for _ in chunk)
@@ -268,6 +360,7 @@ class MemoryDB:
         self,
         db,
         now,
+        assertion,
         /,
         text: str,
         *,
@@ -319,6 +412,12 @@ class MemoryDB:
         size = (
             128 + sum(len(s.encode()) for s in strings if s) + len(payload) + len(blob or b"")
         )
+        if source != "default":
+            size += len(source.encode())
+        if assertion is not None:
+            size += (
+                48 + sum(len(part.encode()) for part in assertion[:3]) + 8 * len(assertion[4])
+            )
         base = priority(importance, confidence, 0)
         if observed_at is not None:
             observed_at = finite(observed_at, "observed_at")
@@ -345,6 +444,8 @@ class MemoryDB:
                     hashlib.sha256(blob).hexdigest() if blob else None,
                 )
             )
+            if assertion is not None:
+                fingerprint = events.digest((fingerprint.hex(), assertion))
             size += 64
 
         if event_key is not None:
@@ -359,8 +460,8 @@ class MemoryDB:
         cursor = db.execute(
             """INSERT INTO memories
             (text,modality,observed,x,y,z,frame,episode,metadata,fact,active,confidence,
-             importance,pinned,touched,base,expires,space,vector,size,digest,event_key,fingerprint,received)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+             importance,pinned,touched,base,expires,space,vector,size,digest,event_key,fingerprint,received,source)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
             (
                 text,
                 modality,
@@ -384,6 +485,7 @@ class MemoryDB:
                 event_key,
                 fingerprint,
                 now if event_key else None,
+                source,
             ),
         )
         key = cursor.lastrowid
@@ -391,6 +493,8 @@ class MemoryDB:
         if payload:
             db.execute("INSERT INTO media(id,payload) VALUES(?,?)", (key, payload))
         retention.maintain(db, self.policy, now, writing=key, defer=self._worker is not None)
+        if assertion is not None:
+            intelligence.record(db, key, assertion, source, observed, confidence, now)
         return key
 
     def _snapshot(self, row: sqlite3.Row, now: float, similarity: float | None) -> Memory:
@@ -418,6 +522,7 @@ class MemoryDB:
             cold=bool(row["cold"]),
             size_bytes=row["size"],
             tier=retention.TIERS[row["stage"]],
+            source=row["source"],
         )
 
     def search(

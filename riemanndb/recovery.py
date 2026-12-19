@@ -58,6 +58,16 @@ def check(db: sqlite3.Connection) -> bool:
         OR m.event_key IN (SELECT event_key FROM retired)
         OR (m.active AND m.fact IN (SELECT fact FROM tombstones)) LIMIT 1""").fetchone():
         raise IntegrityError("invalid vector, event or fact state")
+    if db.execute("""SELECT 1 FROM claim_heads h
+        LEFT JOIN claims c ON c.id=h.head LEFT JOIN memories m ON m.id=h.head
+        WHERE h.head IS NOT NULL AND (c.id IS NULL OR m.source IS NOT h.source
+            OR h.subject!=c.subject OR h.attribute!=c.attribute OR h.observed!=m.observed
+            OR h.confidence!=m.confidence)
+        UNION ALL SELECT 1 FROM claims c JOIN memories m ON c.id=m.id
+        LEFT JOIN claim_heads h ON h.subject=c.subject AND h.attribute=c.attribute AND h.source=m.source
+        WHERE h.source IS NULL OR m.observed>h.observed OR c.valid_until<=m.observed
+        LIMIT 1""").fetchone():
+        raise IntegrityError("invalid claim state")
     for key, data, compressed, digest in db.execute(
         """SELECT id,payload,compressed,digest FROM memories LEFT JOIN media USING(id)
            WHERE payload IS NOT NULL OR digest IS NOT NULL"""

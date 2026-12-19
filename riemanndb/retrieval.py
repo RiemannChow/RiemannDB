@@ -26,9 +26,9 @@ def select_backend(name: str) -> ModuleType | None:
         raise ValueError("backend must be auto, python or rust")
     if name == "python":
         return None
-    if _native is None or not getattr(_native, "__version__", "").startswith("0.4."):
+    if _native is None or not getattr(_native, "__version__", "").startswith(("0.4.", "0.5.")):
         if name == "rust":
-            raise RuntimeError("install riemanndb-native 0.4.x from ./native for Rust search")
+            raise RuntimeError("install riemanndb-native 0.5.x from ./native for Rust search")
         return None
     return _native
 

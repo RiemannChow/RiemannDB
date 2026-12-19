@@ -31,10 +31,10 @@
 <text x="184" y="337">Write &amp; version</text><text x="480" y="337">Retrieve &amp; rank</text><text x="776" y="337">Retention</text>
 </g>
 <g fill="#51594e" font-size="16">
-<text x="184" y="366">Validation · fact conflicts</text><text x="480" y="366">Filters · cosine · HNSW</text><text x="776" y="366">Reinforce · compress · evict</text>
+<text x="184" y="366">Evidence · source trust</text><text x="480" y="366">Filters · cosine · HNSW</text><text x="776" y="366">Budgets · tiers · eviction</text>
 </g>
 <rect x="50" y="191" width="860" height="62" rx="7" fill="#b23a0d"/>
-<text x="480" y="229" font-family="monospace" font-size="19" fill="#fff">Python API   /   remember()   search()   read_payload()   maintain()</text>
+<text x="480" y="229" font-family="monospace" font-size="19" fill="#fff">Python API   /   remember()   search()   claim()   recall()   maintain()</text>
 <rect x="50" y="434" width="860" height="86" rx="7" fill="#1d221d"/>
 <text x="480" y="469" fill="white" font-weight="600" font-size="20">SQLite · local storage and transactions</text>
 <text x="480" y="498" fill="#dae1d6" font-size="17">Rows and vectors　 /　 FTS5 text　 /　 R*Tree spatial　 /　 Time index　 /　 Media</text>

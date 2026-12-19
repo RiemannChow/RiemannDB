@@ -26,10 +26,10 @@ class DocsTests(unittest.TestCase):
         for lang, index, readme, expected in EDITIONS:
             page = index.read_text(encoding="utf-8")
             samples = re.findall(r'<code class="python">(.*?)</code>', page, re.DOTALL)
-            self.assertEqual(len(samples), 8)
+            self.assertEqual(len(samples), 9)
             markdown = readme.read_text(encoding="utf-8")
             samples.extend(re.findall(r"```python\n(.*?)```", markdown, re.DOTALL))
-            self.assertEqual(len(samples), 9)
+            self.assertEqual(len(samples), 11)
             for source in samples:
                 with (
                     self.subTest(language=lang, source=source),
@@ -56,6 +56,10 @@ class DocsTests(unittest.TestCase):
                             self.assertEqual(
                                 namespace["recall_image"](db, [1, 2], (0, 0, 0), 15), b"jpeg"
                             )
+                    if "answer" in namespace:
+                        answer = namespace["answer"]
+                        self.assertEqual(answer.value, "Table" if lang == "en" else "茶几")
+                        self.assertEqual(len(answer.candidates[0].evidence), 2)
                     if "matches" in namespace:
                         self.assertEqual(namespace["matches"][0].id, 1)
                     if "hits" in namespace:

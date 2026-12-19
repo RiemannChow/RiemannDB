@@ -4,7 +4,7 @@ import hashlib
 import sqlite3
 import zlib
 
-VERSION = 3
+VERSION = 4
 APPLICATION_ID = 0x52444D42
 
 SCHEMA = [
@@ -110,6 +110,40 @@ def migrate(db: sqlite3.Connection) -> None:
             space TEXT REFERENCES graph_cache(space) ON DELETE CASCADE,
             seq INTEGER NOT NULL, links BLOB NOT NULL, PRIMARY KEY(space,seq)) WITHOUT ROWID""")
         db.execute("PRAGMA user_version=3")
+        version = 3
+    if version == 3:
+        if db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
+            raise ValueError("not a RiemannDB database")
+        for statement in UPGRADE_V4:
+            db.execute(statement)
+        db.execute("PRAGMA user_version=4")
+
+
+# Preserve source-specific watermarks after deletion. Evidence IDs deliberately
+# survive removal of a parent so a derived claim fails closed on the next read.
+UPGRADE_V4 = [
+    "ALTER TABLE memories ADD COLUMN source TEXT",
+    """CREATE TABLE source_trust (
+        source TEXT PRIMARY KEY, trust REAL NOT NULL CHECK(trust BETWEEN 0 AND 1)
+    ) WITHOUT ROWID""",
+    """CREATE TABLE claims (
+        id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
+        subject TEXT NOT NULL, attribute TEXT NOT NULL, value TEXT NOT NULL,
+        valid_until REAL
+    )""",
+    """CREATE TABLE claim_heads (
+        subject TEXT NOT NULL, attribute TEXT NOT NULL, source TEXT NOT NULL,
+        observed REAL NOT NULL, confidence REAL NOT NULL,
+        head INTEGER REFERENCES memories(id) ON DELETE SET NULL,
+        PRIMARY KEY(subject, attribute, source)
+    ) WITHOUT ROWID""",
+    "CREATE INDEX claim_head_id ON claim_heads(head)",
+    """CREATE TABLE evidence (
+        child INTEGER REFERENCES claims(id) ON DELETE CASCADE,
+        parent INTEGER NOT NULL CHECK(parent > 0 AND parent < child),
+        PRIMARY KEY(child, parent)
+    ) WITHOUT ROWID""",
+]
 
 
 def verify_format(db: sqlite3.Connection) -> None:

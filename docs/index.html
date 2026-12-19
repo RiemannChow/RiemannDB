@@ -38,7 +38,7 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .6A11.6 11.6 0 0 0 8.33 23.2c.58.1.8-.25.8-.56v-2.2c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.09-.71.09-.71 1.17.08 1.78 1.2 1.78 1.2 1.05 1.79 2.75 1.28 3.42.98.11-.76.42-1.28.75-1.58-2.59-.29-5.32-1.29-5.32-5.78 0-1.27.46-2.33 1.2-3.14-.12-.3-.52-1.5.12-3.09 0 0 .98-.31 3.2 1.2a11 11 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.59.24 2.79.12 3.09.74.81 1.2 1.87 1.2 3.14 0 4.5-2.74 5.48-5.34 5.77.42.36.79 1.07.79 2.15v3.25c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .6Z"/></svg></a>
     <button id="menu" aria-label="Table of contents" aria-expanded="false" aria-controls="chapters"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   </div>
-  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#api">Python API</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
+  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
 </nav>
 <div id="progress"></div>
 </header>
@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.4.0</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.5.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -67,7 +67,7 @@
 </section>
 </div>
 <div class="docs wrap">
-<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#api">Python API</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
+<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
 <article>
 <section id="start">
 <div class="kicker">Guide &nbsp;/&nbsp; 01</div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-0.4.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-0.5.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -231,7 +231,7 @@ with MemoryDB("edge.db", policy=policy) as db:
 <dt id="api-get">get(key) → Memory | None</dt><dd>Inspect a current or historical observation without reinforcement. Missing and expired rows return None.</dd>
 <dt id="api-read_payload">read_payload(key) → bytes</dt><dd>Load and decompress on demand. An observation without media returns empty bytes. Missing or expired IDs raise KeyError.</dd>
 <dt id="api-forget">forget(key) → bool</dt><dd>Delete the record, persistent index entries and attachment, even for a pin. Returns whether a record was removed.</dd>
-<dt id="api-maintain">maintain() → dict</dt><dd>Run maintenance and return expired, cooled, saved_bytes and evicted counts. The application decides when to run idle maintenance.</dd>
+<dt id="api-maintain">maintain(max_rows=None) → dict</dt><dd>Run maintenance and return expired, warmed, cooled, archived, saved_bytes and evicted counts. The application decides when to run idle maintenance.</dd>
 <dt id="api-stats">stats() → dict</dt><dd>Return records, cold, used_bytes and budget_bytes. Counts include expired rows awaiting cleanup.</dd>
 <dt id="api-compact">compact() → None</dt><dd>Rebuild the file with VACUUM to release free pages. Requires a write lock and temporary storage.</dd>
 </dl>
@@ -244,6 +244,35 @@ with MemoryDB("edge.db", policy=policy) as db:
 <tr><td>forget_below</td><td>0.02</td><td>Range [0, 0.1). Zero disables expiry.</td></tr>
 <tr><td>retry_window_s</td><td>30 days</td><td>Removed event retry window from ingestion</td></tr>
 </tbody></table>
+<h3 id="evidence">Evidence and conflicting claims</h3>
+<p>The camera sees keys on the table. A voice says they are in the drawer. Adjust the trust assigned to each source. Both observations have the same timestamp. The minimum score is 0.60 and the conflict margin is 0.10.</p>
+<div class="verdict">
+<div class="scores">
+<label for="camTrust">Front camera · Table<output id="camScore">0.900</output></label>
+<div class="track"><span id="camBar"></span></div>
+<div class="adjust"><span>Source trust</span><input id="camTrust" type="range" min="0" max="100" value="100"><output id="camWeight">1.00</output></div>
+<label for="micTrust">Voice · Drawer<output id="micScore">0.425</output></label>
+<div class="track"><span id="micBar"></span></div>
+<div class="adjust"><span>Source trust</span><input id="micTrust" type="range" min="0" max="100" value="50"><output id="micWeight">0.50</output></div>
+</div>
+<div class="verdict-result" aria-live="polite"><span id="decision">probable</span><b id="chosen">Probably on the table</b></div>
+</div>
+<pre><code class="python">from riemanndb import MemoryDB
+
+with MemoryDB(":memory:", clock=lambda: 100) as db:
+    photo = db.remember("Keys on the table", source="front", modality="image")
+    db.claim("keys", "location", "Table", source="vision",
+             confidence=0.90, evidence=[photo], valid_for_s=60)
+    db.claim("keys", "location", "Drawer", source="voice",
+             confidence=0.85, event_id="utterance-7")
+    db.set_source_trust("voice", 0.5)
+    answer = db.recall("keys", "location", include_evidence=True)
+    print(answer.status, answer.value)  # probable Table</code></pre>
+<p>Write a structured assertion with <code>claim(subject, property, value, source=…, confidence=…)</code>. The first three fields are strings compared literally. Link earlier images, audio or other claims using <code>evidence</code>. Call <code>trace(id)</code> for the dependencies in order. A missing or expired link raises KeyError. The optional <code>valid_for_s</code> starts at observation time, independently of retention.</p>
+<p>Each source has one vote per subject and property. Observation time wins, then confidence, then ID. Removing a source’s latest claim keeps older claims inactive. Adjust persistent source weights with <code>set_source_trust()</code>. The default is 1. Set a weight to 0 to exclude a source. Legacy records have <code>None</code> for source.</p>
+<p class="formula">Evidence score = confidence × source trust × 2<sup>−observation age / half-life</sup></p>
+<p>A chain receives its weakest link’s score. For each value, select chains in descending score order, skipping overlapping sources. Combine them as <code>1 − ∏(1 − score)</code>. Superseded, deleted or expired evidence is excluded. The default <code>half_life_s</code> comes from the stored policy. Treat scores as ranking heuristics. Calibrate on real observations before relying on them.</p>
+<p><code>recall()</code> never reinforces a memory. A top score below <code>min_confidence</code> returns <code>unknown</code>. A lead within <code>conflict_margin</code> returns <code>conflict</code>. Only <code>probable</code> returns a value. Inspect <code>answer.candidates</code> for scores, independent votes and optional evidence. <code>answer.confidence</code> always reports the top score. The existing <code>remember(fact=…)</code> keeps its time-based rule and <code>search()</code> returns observations.</p>
 <h3 id="vector-search">Exact search and HNSW</h3>
 <p>Search is exact by default. With <code>backend="auto"</code>, a compatible Rust extension accelerates scoring when installed. Otherwise the SDK uses the Python standard library. Set <code>"python"</code> or <code>"rust"</code> to require a backend. To build the extension, use CPython 3.10+ and Rust 1.88+ from the repository root.</p>
 <pre><code>python -m pip install . ./native</code></pre>
@@ -286,7 +315,7 @@ with MemoryDB("field.db", limits=limits, policy=policy) as db:
 <p>Hot records retain full precision. Warm records try fast lossless media compression. Cold records use int8 vectors. Archive tries higher media compression. Only smaller payloads replace originals. Warm and archive are optional. Reinforcement delays future transitions without reversing quantization. Inspect <code>Memory.tier</code> to see the stored stage.</p>
 <p>On file databases, a worker uses a separate connection. Closing or calling <code>stop_maintenance()</code> joins it and reports errors. For manual scheduling, use <code>maintain(max_rows=32)</code>. The batch limits cleanup and tier transitions. Writes still expire records and enforce capacity synchronously. A single large payload can take longer than the requested interval.</p>
 <h3 id="recovery">Reliability and recovery</h3>
-<p>Opening a v0.1–v0.3 database upgrades it to format 3 in one transaction. Upgrading v0.1 also computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
+<p>Opening a v0.1–v0.4 database upgrades it to format 4 in one transaction. Upgrading v0.1 also computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
 <p>Pass <code>event_id</code> to enable deduplication. The default <code>source</code> is default. Identical retries return the original ID. Reusing a key with different content raises EventConflictError. Removed events raise EventGoneError within the retry window starting at ingestion. After head removal, observations with equal or earlier timestamps remain historical. Pre-upgrade deletions cannot be reconstructed.</p>
 <pre><code class="python">from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -303,7 +332,7 @@ with TemporaryDirectory() as work:
     with MemoryDB(restored) as copy:
         assert copy.check_integrity()
         assert copy.get(key).text == "Door"</code></pre>
-<p>Restore trusted format 2 or 3 snapshots. Only the restored copy is upgraded. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
+<p>Restore trusted format 2, 3 or 4 snapshots. Only the restored copy is upgraded. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
 </section>
 <section id="limits">
 <div class="kicker">Guide &nbsp;/&nbsp; 07</div>

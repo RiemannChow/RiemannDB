@@ -99,3 +99,4 @@ class Memory:
     cold: bool
     size_bytes: int
     tier: str = "hot"
+    source: str | None = None
