@@ -54,6 +54,7 @@ jobs:
       - name: Install both wheels and exercise native search
         run: |
           python -m pip wheel --no-deps . ./native -w dist
+          python -m pip install --only-binary=:all: 'sqlcipher3>=0.6.5,<0.7'
           python -m pip install --no-index dist/*.whl
           python -I -c 'from riemanndb import MemoryDB; db = MemoryDB(":memory:", backend="rust"); db.close()'
           python -W error -m unittest discover -v

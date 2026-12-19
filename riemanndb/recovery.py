@@ -11,7 +11,7 @@ import zlib
 from contextlib import closing
 from pathlib import Path
 
-from . import codec, schema
+from . import codec, schema, security
 from .model import Policy
 
 
@@ -112,7 +112,13 @@ def rebuild(db: sqlite3.Connection) -> None:
     check(db)
 
 
-def snapshot(source: sqlite3.Connection, destination: str | Path) -> Path:
+def snapshot(
+    source: sqlite3.Connection,
+    destination: str | Path,
+    *,
+    key: bytes | None = None,
+    encrypt_plaintext: bool = False,
+) -> Path:
     """Copy into a private sibling, validate it, then atomically publish a new name."""
     target = Path(destination).absolute()
     if target.exists():
@@ -123,13 +129,21 @@ def snapshot(source: sqlite3.Connection, destination: str | Path) -> Path:
         raise ValueError("unsupported snapshot version")
     with tempfile.TemporaryDirectory(prefix=".riemanndb-", dir=target.parent) as tmp:
         stage = Path(tmp) / "snapshot"
-        with closing(sqlite3.connect(stage)) as copy:
-            source.backup(copy, pages=128)
+        if encrypt_plaintext:
+            security.export(source, stage, key)
+        with closing(security.connect(stage, key=key)) as copy:
+            if not encrypt_plaintext:
+                source.backup(copy, pages=128)
             copy.execute("PRAGMA journal_mode=DELETE")
             with copy:
                 copy.execute("BEGIN IMMEDIATE")
                 schema.migrate(copy)
                 check(copy)
+        if key is not None:
+            with closing(security.connect(stage, key=key, read_only=True)) as verified:
+                schema.verify_format(verified)
+                if verified.execute("PRAGMA cipher_integrity_check").fetchone():
+                    raise IntegrityError("snapshot page verification failed")
         stage.chmod(0o600)
         with stage.open("rb") as f:
             os.fsync(f.fileno())

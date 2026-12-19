@@ -38,7 +38,7 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .6A11.6 11.6 0 0 0 8.33 23.2c.58.1.8-.25.8-.56v-2.2c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.09-.71.09-.71 1.17.08 1.78 1.2 1.78 1.2 1.05 1.79 2.75 1.28 3.42.98.11-.76.42-1.28.75-1.58-2.59-.29-5.32-1.29-5.32-5.78 0-1.27.46-2.33 1.2-3.14-.12-.3-.52-1.5.12-3.09 0 0 .98-.31 3.2 1.2a11 11 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.59.24 2.79.12 3.09.74.81 1.2 1.87 1.2 3.14 0 4.5-2.74 5.48-5.34 5.77.42.36.79 1.07.79 2.15v3.25c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .6Z"/></svg></a>
     <button id="menu" aria-label="Table of contents" aria-expanded="false" aria-controls="chapters"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   </div>
-  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
+  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
 </nav>
 <div id="progress"></div>
 </header>
@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.5.0</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.6.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -67,7 +67,7 @@
 </section>
 </div>
 <div class="docs wrap">
-<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
+<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
 <article>
 <section id="start">
 <div class="kicker">Guide &nbsp;/&nbsp; 01</div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-0.5.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-0.6.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -222,7 +222,7 @@ with MemoryDB("edge.db", policy=policy) as db:
 <h2>Python API</h2>
 <p>Import <code>MemoryDB</code>, <code>Memory</code>, <code>Policy</code> and <code>CapacityError</code> from <code>riemanndb</code>. <a href="https://github.com/RiemannChow/RiemannDB/blob/main/riemanndb/database.py">View full signatures ↗</a></p>
 <dl>
-<dt id="api-MemoryDB">MemoryDB(path, *, policy=None, backend="auto", limits=None, clock=time.time)</dt>
+<dt id="api-MemoryDB">MemoryDB(path, *, policy=None, backend="auto", limits=None, key=None, read_only=False, clock=time.time)</dt>
 <dd>Open a file or <code>":memory:"</code>. Use a context manager or call <code>close()</code>. Pass a clock returning seconds for repeatable tests.</dd>
 <dt id="api-remember">remember(text, **options) → int</dt>
 <dd>Append an observation and return its ID. Options include <code>modality="text"</code>, <code>payload=b""</code>, <code>metadata</code>, <code>episode</code>, <code>vector</code>, <code>space="default"</code>, <code>observed_at</code>, <code>position=(x,y,z)</code>, <code>frame="map"</code>, <code>fact</code>, <code>importance=0.5</code>, <code>confidence=1</code> and <code>pinned=False</code>. Use finite nonzero vectors with 1 to 16,384 dimensions.</dd>
@@ -314,8 +314,27 @@ with MemoryDB("field.db", limits=limits, policy=policy) as db:
 <p><code>database_bytes</code> caps the main file at whole pages. SQLite rejects writes that need more pages. Leave space for journals, backups and temporary files. Apply the cap on every connection. <code>cache_bytes</code> sets a per-connection cache target. <code>index_bytes</code> charges 4 × dimensions + 1024 bytes per node, including the old graph during replacement. Excess reservations raise CapacityError. Queries, decompression and Python objects use additional RAM.</p>
 <p>Hot records retain full precision. Warm records try fast lossless media compression. Cold records use int8 vectors. Archive tries higher media compression. Only smaller payloads replace originals. Warm and archive are optional. Reinforcement delays future transitions without reversing quantization. Inspect <code>Memory.tier</code> to see the stored stage.</p>
 <p>On file databases, a worker uses a separate connection. Closing or calling <code>stop_maintenance()</code> joins it and reports errors. For manual scheduling, use <code>maintain(max_rows=32)</code>. The batch limits cleanup and tier transitions. Writes still expire records and enforce capacity synchronously. A single large payload can take longer than the requested interval.</p>
+<h3 id="security">Encryption and privacy</h3>
+<p>The default SQLite file is plaintext. Install <code>python -m pip install ".[encryption]"</code> for SQLCipher. Give each profile a separate 32-byte random key. Authenticate the user before retrieving the key from device storage. Keep keys out of source code, logs and version control. This example uses a disposable key and directory.</p>
+<pre><code class="python">from importlib.util import find_spec
+from secrets import token_bytes
+from tempfile import TemporaryDirectory
+from riemanndb import MemoryDB
+
+if find_spec("sqlcipher3"):
+    with TemporaryDirectory() as root:
+        key = token_bytes(32)
+        with MemoryDB.open_profile(root, "demo", key=key) as db:
+            row = db.remember("Door")
+        with MemoryDB.open_profile(root, "demo", key=key,
+                                   read_only=True) as reader:
+            assert reader.get(row).text == "Door"</code></pre>
+<p><code>MemoryDB(path, key=key)</code> requests an encrypted file and fails if the driver is missing or the key is wrong. <code>open_profile()</code> uses separate files in a private directory. Use mode 0700 for the directory and 0600 for files on POSIX. The application authenticates the caller and selects a key. A profile name alone grants no access.</p>
+<p>Open current-format files with <code>read_only=True</code> to disable automatic reinforcement, writes, backup and maintenance on that connection. Enforce file permissions separately. Code with the file and key can open another connection.</p>
+<p>Encrypted backups inherit the original key. Use <code>db.backup(new_path, key=new_key)</code> to make an encrypted copy of a plaintext file or rotate a copy to another key. Restore with <code>MemoryDB.restore(snapshot, destination, key=new_key)</code>. Verify the new copy before retiring the old file and key.</p>
+<p><code>forget(id)</code> deletes one record. <code>purge(id)</code> also removes dependent claims recursively, including pins. It rebuilds the text and spatial indexes and drops saved graphs and this connection’s graphs. Schedule it off the control loop because it holds the writer lock. Replay protection retains digests and timestamps. Other connections, independent records, trust settings, old backups and physical media require separate handling. Physical erasure is not guaranteed.</p>
 <h3 id="recovery">Reliability and recovery</h3>
-<p>Opening a v0.1–v0.4 database upgrades it to format 4 in one transaction. Upgrading v0.1 also computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
+<p>Opening a v0.1–v0.5 database upgrades it to format 5 in one transaction. Upgrading v0.1 also computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
 <p>Pass <code>event_id</code> to enable deduplication. The default <code>source</code> is default. Identical retries return the original ID. Reusing a key with different content raises EventConflictError. Removed events raise EventGoneError within the retry window starting at ingestion. After head removal, observations with equal or earlier timestamps remain historical. Pre-upgrade deletions cannot be reconstructed.</p>
 <pre><code class="python">from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -332,7 +351,7 @@ with TemporaryDirectory() as work:
     with MemoryDB(restored) as copy:
         assert copy.check_integrity()
         assert copy.get(key).text == "Door"</code></pre>
-<p>Restore trusted format 2, 3 or 4 snapshots. Only the restored copy is upgraded. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
+<p>Restore trusted formats 2 through 5 snapshots. Only the restored copy is upgraded. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
 </section>
 <section id="limits">
 <div class="kicker">Guide &nbsp;/&nbsp; 07</div>
@@ -340,7 +359,7 @@ with TemporaryDirectory() as work:
 <ul>
 <li><b>Compute.</b> Exact search scans filtered candidates. Limit the time, area or episode first. A write may trigger bulk compression. Keep it off real-time control threads.</li>
 <li><b>Storage.</b> The budget counts UTF-8 fields, vectors, media and an estimated 128 bytes per row. Allow extra disk space for indexes, pages, journals and temporary files. Monitor actual free space.</li>
-<li><b>Privacy.</b> Protect the unencrypted database with file permissions and disk encryption. Row deletion does not guarantee physical erasure.</li>
+<li><b>Privacy.</b> Protect database files with file permissions and disk encryption. Row deletion does not guarantee physical erasure.</li>
 <li><b>Hardware.</b> Use a controller with Python and SQLite. A companion computer can ingest events from a bare-metal MCU. This release has no onboard C SDK.</li>
 </ul>
 </section>

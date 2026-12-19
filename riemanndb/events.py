@@ -34,8 +34,20 @@ def lookup(db: sqlite3.Connection, key: bytes, fingerprint: bytes) -> int | None
     return None
 
 
+def redaction(db, identity):
+    key = digest(identity)
+    marker = db.execute("SELECT observed FROM redactions WHERE digest=?", (key,)).fetchone()
+    if marker:
+        db.execute("DELETE FROM redactions WHERE digest=?", (key,))
+        return marker[0]
+    return None
+
+
 def choose_head(db: sqlite3.Connection, fact: str, observed: float, confidence: float) -> bool:
     """After removal, only a strictly later observation can re-establish a fact."""
+    removed = redaction(db, ("fact", fact))
+    if removed is not None:
+        db.execute("INSERT INTO tombstones VALUES(?,?)", (fact, removed))
     marker = db.execute("SELECT observed FROM tombstones WHERE fact=?", (fact,)).fetchone()
     if marker:
         if observed <= marker[0]:

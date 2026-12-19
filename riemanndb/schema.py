@@ -4,7 +4,7 @@ import hashlib
 import sqlite3
 import zlib
 
-VERSION = 4
+VERSION = 5
 APPLICATION_ID = 0x52444D42
 
 SCHEMA = [
@@ -117,6 +117,16 @@ def migrate(db: sqlite3.Connection) -> None:
         for statement in UPGRADE_V4:
             db.execute(statement)
         db.execute("PRAGMA user_version=4")
+        version = 4
+    if version == 4:
+        if db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
+            raise ValueError("not a RiemannDB database")
+        db.execute(
+            "CREATE TABLE redactions (digest BLOB PRIMARY KEY, observed REAL NOT NULL) WITHOUT ROWID"
+        )
+        db.execute("CREATE INDEX evidence_parent ON evidence(parent)")
+        db.execute("CREATE INDEX claims_by_subject ON claims(subject, attribute)")
+        db.execute("PRAGMA user_version=5")
 
 
 # Preserve source-specific watermarks after deletion. Evidence IDs deliberately
