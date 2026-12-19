@@ -50,8 +50,35 @@ python -m benchmarks.soak --cycles 100
 riemanndb-acceptance --directory . --cycles 100 --backend rust
 ```
 
-- [升级矩阵](results/compatibility-v1.json) 从固定的九个历史提交离线构建 Python wheel，分别在独立进程中写入旧库。当前 SDK 升级副本，逐字节核对源文件，并按各版本的能力验证观测、索引、事件去重、证据和同步状态。去掉 `--encrypted` 可单独运行九种明文场景。
+- [升级矩阵](results/compatibility-v1.json) 从固定的十一个历史提交离线构建 Python wheel，分别在独立进程中写入旧库。当前 SDK 升级副本，逐字节核对源文件，并按各版本的能力验证观测、索引、事件去重、证据和同步状态。去掉 `--encrypted` 可单独运行十一种明文场景。
 - 重开测试每 20 轮至少等待一次后台维护完成，采用模拟时钟。测试套件还会在提交前后强制退出进程，并模拟数据库页数耗尽。
 - 安装后的验收命令每轮各采样一次，按最近秩计算 P95。一次写入提交 16 条记录，一次查询组合文本、二维向量、空间坐标和时间窗口。备份、同步和校验仅计入总耗时。根据应用要求设置 `--max-write-ms` 和 `--max-search-ms`。未指定阈值时，成功退出只代表本次功能检查通过。
 
 量产前请在目标板上复测，包含真实传感器、持续负载、断电和恢复。
+
+## 板端耐久测试
+
+[300 秒样例](results/endurance-300s-v1.1.jsonl) 共提交 596 批、写入 4,768 条合成数据，期间有记录到期。该样例仅用于主机短测。
+
+在仓库根目录用目标磁盘执行。每组使用新文件、1 KiB 附件和不限速写入，默认分别用每批 1、16、64 条记录持续写入 30 秒。[10 秒样例](results/ingest-v1.1.json) 来自一台同时在跑短测的 x86_64 Mac。选择批量大小时，请对比实际设备的吞吐量和提交延迟。
+
+```bash
+python -m benchmarks.ingest --directory . --seconds 30 --batches 1 16 64
+riemanndb-endurance --directory . --seconds 300 --hz 2 --batch 8 --checkpoint 60
+```
+
+耐久测试在临时数据库中写入合成事件，按实际经过的时间运行，检查存储配置、读回内容、数据完整性和重启恢复。测试使用 60 秒半衰期和 300 秒重试窗口来加速数据轮换，不会修改业务库策略。每行 JSON 记录写入进度、可用磁盘空间、可读取的 Linux 温区最高温度（摄氏度），以及最近最多 4,096 批提交延迟的 P50、P95 和 P99。可用 `--min-rows-s` 和 `--max-p99-ms` 设置目标。未达标或写入间隔超过 120 秒时返回 3，运行失败返回 1。缺少完成记录的日志不算通过。
+
+分别在两块板上执行下列代码，把板型设为 `jetson` 或 `raspberry-pi`。使用新结果目录并保持供电，每个时长都是一次独立的连续测试。`--require-board` 同时核对 Linux 设备树和 ARM64 架构，普通 ARM64 节点无法通过实机检查。
+
+```bash
+board=jetson
+mkdir -p results
+for duration in 24h 72h 7d
+do
+  riemanndb-endurance --directory . --profile "$board" --require-board \
+    --duration "$duration" --checkpoint 60 > "results/$board-$duration.jsonl" || exit 1
+done
+```
+
+将六份日志收集到同一目录，运行 `python -m benchmarks.board_reports results`。检查器核对 SDK 版本、板型、目标时长、行数增长、心跳间隔和最终结果，日志由测试人员提供。CI 运行短测，并模拟存在回滚日志时数据页写到一半的恢复过程。真实传感器输入和物理断电仍需专门的硬件试验。

@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.0.1-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.1.0-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -38,6 +38,14 @@ with MemoryDB("robot.db") as db:
 ```
 
 示例使用模拟时间和向量。实际部署时，传入 Unix 秒、同一地图坐标系下的位置，以及本地编码器输出的向量。按模型与版本区分 `space`。RiemannDB 不生成描述或向量，也不会上传数据。
+
+## 1.1 生产验证
+
+使用 `db.set_storage_budget(512 << 20, reserve_bytes=16 << 20)` 给所有 1.1 写入端设置共享的主文件上限。使用 `riemanndb-admin storage robot.db` 查看页面占用。深度校验覆盖元数据、向量归一化、内容摘要和同步结构。
+
+大型附件可使用[分块同步](https://riemannchow.github.io/RiemannDB/zh/#transfer)，执行 `python -m pip install '.[transport]'` 安装可选加密依赖。新传输接口要求双方升级到 1.1，原有数据包接口保持可用。
+
+使用 `python -m benchmarks.ingest --directory . --seconds 30` 对比不同批量大小的写入性能。24 小时、72 小时和 7 天的真实计时测试见[板端耐久测试](benchmarks/README.zh-CN.md#板端耐久测试)。CI 覆盖短测、设备离线同步和模拟崩溃恢复。
 
 ## 1.0 升级与上线验收
 
@@ -55,7 +63,7 @@ riemanndb-admin check candidate.db
 riemanndb-acceptance --directory . --cycles 100
 ```
 
-## v1.0.1 的六项能力
+## v1.1.0 的六项能力
 
 | 能力 | 行为 |
 | --- | --- |

@@ -227,11 +227,14 @@ UPGRADE_V4 = [
 ]
 
 
-def install_withdrawals(db: sqlite3.Connection) -> None:
-    """Add content-free withdrawal tracking to writable format 7 files."""
+def install_tracking(db: sqlite3.Connection) -> None:
+    """Add content checks and withdrawal tracking to writable format 7 files."""
     # Preserve a peer's ability to withdraw derivatives, even after local TTL,
     # explicit forgetting or eviction breaks one or more evidence edges. Move
     # just the opaque references to surviving children, never the original data.
+    db.execute("""CREATE TABLE IF NOT EXISTS content_checks (
+        id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,
+        digest BLOB NOT NULL CHECK(length(digest)=32))""")
     db.execute("""CREATE TABLE IF NOT EXISTS withdrawal_links (
         child INTEGER NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
         peer TEXT NOT NULL REFERENCES sync_progress(peer),

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "riemanndb"
-version = "1.0.1"
+version = "1.1.0"
 description = "Local multimodal memory for embodied agents, built on SQLite"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -12,9 +12,11 @@ license = {file = "LICENSE"}
 dependencies = []
 
 [project.optional-dependencies]
+transport = ["cryptography>=43"]
 encryption = ["sqlcipher3>=0.6.5,<0.7"]
 
 [project.scripts]
+riemanndb-endurance = "riemanndb.endurance:main"
 riemanndb-acceptance = "riemanndb.acceptance:main"
 riemanndb-admin = "riemanndb.admin:main"
 riemanndb-device = "riemanndb.device:main"

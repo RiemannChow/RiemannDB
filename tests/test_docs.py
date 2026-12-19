@@ -6,6 +6,7 @@ import unittest
 import xml.etree.ElementTree as ET
 from contextlib import redirect_stdout
 from html import unescape
+from importlib.util import find_spec
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -26,11 +27,13 @@ class DocsTests(unittest.TestCase):
         for lang, index, readme, expected in EDITIONS:
             page = index.read_text(encoding="utf-8")
             samples = re.findall(r'<code class="python">(.*?)</code>', page, re.DOTALL)
-            self.assertEqual(len(samples), 11)
+            self.assertEqual(len(samples), 12)
             markdown = readme.read_text(encoding="utf-8")
             samples.extend(re.findall(r"```python\n(.*?)```", markdown, re.DOTALL))
-            self.assertEqual(len(samples), 13)
+            self.assertEqual(len(samples), 14)
             for source in samples:
+                if "encryption_key=" in source and not find_spec("cryptography"):
+                    continue
                 with (
                     self.subTest(language=lang, source=source),
                     tempfile.TemporaryDirectory() as temp,

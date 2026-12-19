@@ -50,8 +50,35 @@ python -m benchmarks.soak --cycles 100
 riemanndb-acceptance --directory . --cycles 100 --backend rust
 ```
 
-- The [upgrade matrix](results/compatibility-v1.json) uses Git archives pinned to the previous nine releases. It builds isolated Python wheels without a network fetch. Each historical wheel writes a file in a separate process. The current SDK upgrades a copy, verifies the original bytes and checks restored observations, indexes, event keys, claims and peer state as available. Omit `--encrypted` to run just the nine plaintext cases.
+- The [upgrade matrix](results/compatibility-v1.json) uses Git archives pinned to the previous eleven releases. It builds isolated Python wheels without a network fetch. Each historical wheel writes a file in a separate process. The current SDK upgrades a copy, verifies the original bytes and checks restored observations, indexes, event keys, claims and peer state as available. Omit `--encrypted` to run just the eleven plaintext cases.
 - The restart test waits for a completed background maintenance pass at least once per 20 cycles. Time advances synthetically. The test suite separately injects abrupt process exits before and after commits and forces a database page limit.
 - The installed acceptance command measures p95 with one sample per cycle, using the nearest rank. A write is a single 16-row commit. A query intersects text, a two-dimensional embedding, a point and a time window. Backup, sync and verification time only contribute to total elapsed time. Choose `--max-write-ms` and `--max-search-ms` from application requirements. A zero exit without thresholds establishes functional correctness only for this workload.
 
 Run the same checks on the target board. Include real sensors, sustained load, power interruption and recovery before approving a deployment.
+
+## Device endurance
+
+The [300-second sample](results/endurance-300s-v1.1.jsonl) completed 596 commits and wrote 4,768 synthetic observations while older records expired. This is a host smoke test.
+
+Run the comparison from the checkout using the actual target disk. Each batch size uses a fresh file and the same 1 KiB payload size. The writer runs without pacing. The default comparison uses batches of 1, 16 and 64 observations for 30 seconds each. The [10-second sample](results/ingest-v1.1.json) was collected on an x86_64 Mac during a concurrent short run. Compare throughput and commit latency on the deployment hardware before choosing a batch size.
+
+```bash
+python -m benchmarks.ingest --directory . --seconds 30 --batches 1 16 64
+riemanndb-endurance --directory . --seconds 300 --hz 2 --batch 8 --checkpoint 60
+```
+
+The endurance command runs on a disposable database with synthetic events. It checks the storage profile, writes with real elapsed time, samples read-back, verifies integrity and reopens the file. The test uses a 60-second half-life and a 300-second retry window to cycle data. It does not change the application's stored policy. Each JSON line records progress, available storage, the hottest readable Linux thermal zone in °C and the nearest-rank batch p50/p95/p99 for up to 4,096 recent commits. Use `--min-rows-s` and `--max-p99-ms` to set local thresholds. Exit 3 signals an unmet target or a write gap over 120 seconds. Exit 1 signals a failed run. A missing final record is incomplete.
+
+Run the following on each board, selecting `jetson` or `raspberry-pi`. Use a new results directory and keep the board powered. Each duration is a separate continuous run. `--require-board` checks both the Linux device tree and ARM64. A generic ARM64 runner cannot pass this gate.
+
+```bash
+board=jetson
+mkdir -p results
+for duration in 24h 72h 7d
+do
+  riemanndb-endurance --directory . --profile "$board" --require-board \
+    --duration "$duration" --checkpoint 60 > "results/$board-$duration.jsonl" || exit 1
+done
+```
+
+Collect the six logs in a single directory and run `python -m benchmarks.board_reports results`. It checks the SDK version, device match, target duration, increasing row counts, heartbeat gaps and final verdict. Reports are operator-supplied evidence. CI runs a short workload and simulates a torn page with a recoverable rollback journal. Target sensor input and physical power loss need separate hardware trials.

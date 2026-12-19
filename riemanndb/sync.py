@@ -10,7 +10,7 @@ import struct
 import sys
 from dataclasses import dataclass
 
-from . import intelligence, recovery, security
+from . import intelligence, recovery, security, storage
 from .model import finite
 from .retention import CapacityError
 
@@ -82,7 +82,7 @@ def _expired_claim(db, key):
     return [{"supersedes": previous[0]}, None, -sys.float_info.max]
 
 
-def _describe(db, key, now):
+def _describe(db, key, now, *, binary=None):
     try:
         chain = intelligence.trace(db, key, now)
     except KeyError:
@@ -113,7 +113,11 @@ def _describe(db, key, now):
         WHERE id=?""",
         (key,),
     ).fetchone()
-    props["payload"] = base64.b64encode(recovery.unpack_payload(*media)).decode("ascii")
+    payload = recovery.unpack_payload(*media)
+    if binary is None:
+        props["payload"] = base64.b64encode(payload).decode("ascii")
+    else:
+        binary.append(payload)
     claim = None
     if node.subject is not None:
         claim = [node.subject, node.property, node.valid_until, node.parents]
@@ -157,7 +161,11 @@ def _decode(packet, peer, secret):
         raise ValueError("change authentication failed")
     if not body.startswith(_DOMAIN):
         raise ValueError("unsupported change format")
-    sender, after, entries = json.loads(body[len(_DOMAIN) :])
+    return validate(json.loads(body[len(_DOMAIN) :]), peer)
+
+
+def validate(message, peer):
+    sender, after, entries = message
     if sender != peer:
         raise ValueError("unexpected replica")
     seq = _integer(after, 0)
@@ -197,7 +205,7 @@ def _invalidate(db, peer, key, value):
         )
 
 
-def _insert(owner, db, peer, key, value, now):
+def _insert(owner, db, peer, key, value, now, binary):
     props, claim, expiry = value
     if "supersedes" in props:
         return None
@@ -223,7 +231,9 @@ def _insert(owner, db, peer, key, value, now):
     props = {
         **props,
         "source": f"{peer}/{props['source']}",
-        "payload": base64.b64decode(props["payload"], validate=True),
+        "payload": binary
+        if binary is not None
+        else base64.b64decode(props["payload"], validate=True),
     }
     # Local pinning, hit counts and trust are never inherited from another device.
     local = owner._insert(db, now, assertion, (peer, key), pinned=False, **props)
@@ -237,10 +247,13 @@ def _insert(owner, db, peer, key, value, now):
 
 
 def apply(owner, db, packet, peer, secret):
+    return apply_entries(owner, db, peer, *_decode(packet, peer, secret))
+
+
+def apply_entries(owner, db, peer, after, entries, *, binary=None):
     progress = cursor(db, peer)
     if owner.replica_id == peer:
         raise ValueError("cannot import from the same database lineage")
-    after, entries = _decode(packet, peer, secret)
     last = entries[-1][0]
     if last <= progress:
         return SyncResult(progress)
@@ -264,7 +277,7 @@ def apply(owner, db, packet, peer, secret):
             ]
             removed += security.erase(db, roots)
             continue
-        local = _insert(owner, db, peer, key, value, now)
+        local = _insert(owner, db, peer, key, value, now, binary)
         if local is None:
             _invalidate(db, peer, key, value)
             skipped += 1
@@ -276,4 +289,6 @@ def apply(owner, db, packet, peer, secret):
         if not db.execute("SELECT 1 FROM memories WHERE id=?", (local,)).fetchone():
             raise CapacityError("change batch displaced an earlier observation")
     db.execute("UPDATE sync_progress SET cursor=? WHERE peer=?", (last, peer))
+    if added:
+        storage.check_reserve(db, *storage.policy(db, owner.limits.database_bytes))
     return SyncResult(last, len(added), removed, skipped)

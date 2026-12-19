@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import math
 import re
 import struct
@@ -36,6 +37,14 @@ def normalize(vector: Iterable[float]) -> tuple[float, ...]:
 
 def pack(vector: tuple[float, ...]) -> bytes:
     return struct.pack(f"<{len(vector)}f", *vector)
+
+
+def content_digest(metadata: str, vector: bytes | None) -> bytes:
+    encoded = metadata.encode()
+    digest = hashlib.sha256(struct.pack("<Q", len(encoded)))
+    digest.update(encoded)
+    digest.update(vector or b"")
+    return digest.digest()
 
 
 def quantize(blob: bytes) -> bytes:

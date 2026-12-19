@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.0.1-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.1.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -38,6 +38,14 @@ with MemoryDB("robot.db") as db:
 ```
 
 Replace the example times with Unix seconds and supply coordinates in a shared frame. Your application generates captions and embeddings. Use a separate `space` for each model and version.
+
+## Production checks in 1.1
+
+Use `db.set_storage_budget(512 << 20, reserve_bytes=16 << 20)` to cap the main file across 1.1 writers. Inspect page usage with `riemanndb-admin storage robot.db`. Deep checks verify metadata, vector normalization, stored content digests and sync structures.
+
+For large attachments, use [chunked sync](https://riemannchow.github.io/RiemannDB/#transfer). Install `python -m pip install '.[transport]'` to enable optional encryption. Both peers need 1.1 for the new transfer API. The original packet API remains available.
+
+Run `python -m benchmarks.ingest --directory . --seconds 30` for a batch comparison. See [device endurance tests](benchmarks/README.md#device-endurance) for real-time 24-hour, 72-hour and seven-day runs. CI exercises short runs, disconnected replicas and simulated crash recovery.
 
 ## 1.0 upgrade and acceptance
 
@@ -57,7 +65,7 @@ riemanndb-acceptance --directory . --cycles 100
 
 ## How it works
 
-| Capability | Behavior in v1.0.1 |
+| Capability | Behavior in v1.1.0 |
 | --- | --- |
 | Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
 | Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |
