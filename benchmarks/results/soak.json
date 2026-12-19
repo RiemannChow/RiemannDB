@@ -1,0 +1,16 @@
+{
+  "version": "0.4.0",
+  "cycles": 500,
+  "simulated_seconds": 7485,
+  "wall_seconds": 184.796,
+  "observations": 32000,
+  "concurrent_queries": 1609,
+  "peak_observed_page_bytes": 11755520,
+  "worker_passes_observed": 39,
+  "final": {
+    "records": 4993,
+    "cold": 4737,
+    "used_bytes": 1512079,
+    "budget_bytes": 2097152
+  }
+}

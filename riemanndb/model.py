@@ -37,7 +37,18 @@ class Policy:
     forget_below: float = 0.02
     retry_window_s: float = 30 * DAY
 
+    warm_after_s: float | None = None
+    archive_after_s: float | None = None
+
     def __post_init__(self):
+        if self.warm_after_s is not None and not 0 <= finite(
+            self.warm_after_s, "warm_after_s"
+        ) <= finite(self.cold_after_s, "cold_after_s"):
+            raise ValueError("warm_after_s must be between zero and cold_after_s")
+        if self.archive_after_s is not None and finite(
+            self.archive_after_s, "archive_after_s"
+        ) < finite(self.cold_after_s, "cold_after_s"):
+            raise ValueError("archive_after_s cannot precede cold_after_s")
         if type(self.budget_bytes) is not int or self.budget_bytes <= 0:
             raise ValueError("budget_bytes must be a positive integer")
         if finite(self.half_life_s, "half_life_s") <= 0:
@@ -87,3 +98,4 @@ class Memory:
     space: str | None
     cold: bool
     size_bytes: int
+    tier: str = "hot"
