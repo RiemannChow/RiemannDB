@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.0.1</div>
+    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.1.0</div>
     <h1>让机器人<br>记住身边的世界<em>.</em></h1>
     <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
     <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
@@ -85,7 +85,7 @@ python3 -m unittest discover -v</code></pre>
       <pre><code># 开发机
 python -m pip wheel --no-deps . -w dist
 # 设备端，进入复制来的 wheel 所在目录
-python -m pip install --no-index riemanndb-1.0.1-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-1.1.0-py3-none-any.whl</code></pre>
       <h3>写入并找回第一条记忆</h3>
       <pre><code class="python">from riemanndb import MemoryDB
 
@@ -256,6 +256,10 @@ riemanndb-device --directory . --profile auto</code></pre>
 <dt id="api-sync_cursor">sync_cursor(peer) → int</dt><dd>读取指定副本已提交的同步游标。</dd>
 <dt id="api-export_changes">export_changes(*, after, secret, limit=64, max_bytes=33554432)</dt><dd>返回认证包，已追平时返回 None。</dd>
 <dt id="api-apply_changes">apply_changes(packet, *, peer, secret) → SyncResult</dt><dd>校验并提交整批记录，同步更新游标。</dd>
+<dt id="api-set_storage_budget">set_storage_budget(database_bytes, *, reserve_bytes=0)</dt><dd>设置主文件共享上限和维护预留空间。</dd>
+<dt id="api-storage_report">storage_report() → dict</dt><dd>当 SQLite 支持 dbstat 时，按类别列出页面占用。</dd>
+<dt id="api-export_chunks">export_chunks(*, after, secret, encryption_key=None, chunk_bytes=262144, max_bytes=134217728)</dt><dd>导出一条发布记录的分块。追平后返回 None。</dd>
+<dt id="api-apply_chunks">apply_chunks(chunks, *, peer, secret, encryption_key=None, max_bytes=134217728)</dt><dd>校验全部分块，将变更和游标一起提交。</dd>
 <dt id="api-metrics">metrics() → dict</dt><dd>获取存储指标与当前连接的延迟分布。</dd>
 <dt id="api-prometheus">prometheus() → str</dt><dd>返回最新快照的 Prometheus 文本。</dd>
 <dt id="api-upgrade">MemoryDB.upgrade(source, destination, *, key=None) → Path</dt><dd>将可信旧库升级到新路径并校验。</dd>
@@ -359,6 +363,9 @@ if find_spec("sqlcipher3"):
 <p>使用 <code>read_only=True</code> 打开当前格式的只读连接。查询默认不强化，显式写入、导出备份和维护会被拒绝。持有文件和密钥的程序仍可另开写连接，请配合操作系统权限隔离。</p>
 <p>加密库备份默认沿用原密钥。调用 <code>db.backup(new_path, key=new_key)</code> 可从明文文件创建加密副本，也可更换副本密钥。使用 <code>MemoryDB.restore(snapshot, destination, key=new_key)</code> 恢复。确认新副本可用后另行处理旧文件和旧密钥。</p>
 <p>普通 <code>forget(id)</code> 只删除单条记录。<code>purge(id)</code> 还会递归删除依赖该记录的判断，包括固定记录，重建全文和空间索引，清除持久化图及本连接的图缓存。操作会持有写锁，建议在空闲期执行。重放保护仍保留摘要和时间。其他连接的内存、独立记录、来源配置、旧快照和闪存残留需独立处理，无法保证物理擦除。</p>
+<h3 id="shared-budget">跨连接的共享容量预算</h3>
+<p>调用 <code>db.set_storage_budget(512 &lt;&lt; 20, reserve_bytes=16 &lt;&lt; 20)</code> 将主文件限制在 512 MiB，并为维护预留 16 MiB。每个 1.1 写入端获取写锁后重新读取配置，在共享上限与连接上限中取较小值。传入 <code>None</code> 可取消共享上限。启用前先升级所有写入端。</p>
+<p>运行 <code>riemanndb-admin storage robot.db</code> 查看用量。去重摘要、撤回标记、附件、SQLite 索引和持久化向量图都计入预算。SQLite 缺少 dbstat 时，分类明细为 null，上限依然生效。请为日志、临时文件和备份另留磁盘空间。</p>
 <h3 id="sync">多设备离线同步</h3>
 <p>用 publish() 显式选定要共享的当前本地记录。先选证据，再选依赖它的结论。接收端用 sync_cursor() 续传，重复的包不会重复写入。传输由应用负责。同步包经过认证，但内容是明文，请使用受保护的通道或加密介质。</p>
 <pre><code class="python">from secrets import token_bytes
@@ -380,6 +387,22 @@ with MemoryDB(":memory:") as rover, MemoryDB(":memory:") as dock:
 <p>同一事实依次比较观测时间、置信度、副本 ID 与原始行 ID。来源名加上副本 ID 前缀，信任、固定标志和命中次数由接收端管理。共享记录被删除或淘汰后，下次同步也会删除接收端的对应记录和依赖结论。离线副本、旧包和旧备份仍需单独管理。</p>
 <p>导入的记录不能转发。反向同步时交换角色。每条已删除的共享记录保留一条无正文标记，占用额外磁盘。备份保留副本 ID 和游标，不能将同一备份分叉为多个写入端。回退到过期快照后，须重新建立副本并核对删除记录。</p>
 <p><strong>1.0.1 修复说明</strong> 建议同步双方一起升级到 1.0.1。接收端按发布顺序处理同一时刻的替换和撤回。新结论到期后，同一来源的旧结论也会失效。导入记录过期或被淘汰时，仍依赖它的结论会保留撤回所需的副本 ID 和记录 ID。如果 1.0.0 已丢失对应关系或确认了未正确处理的更新，升级无法恢复这段历史，请对照可信数据源核对旧副本。</p>
+<h3 id="transfer">加密传输大型附件</h3>
+<p>在两端安装 <code>python -m pip install '.[transport]'</code>。在数据库外分别配置两把独立的 32 字节随机密钥。示例在同一进程中临时生成密钥。部署时请跨会话安全保存两把密钥，通过自己的传输通道按顺序发送每个分块。</p>
+<pre><code class="python">import secrets
+from riemanndb import MemoryDB
+
+secret, key = secrets.token_bytes(32), secrets.token_bytes(32)
+with MemoryDB(":memory:") as sender, MemoryDB(":memory:") as receiver:
+    sender.publish([sender.remember("camera", payload=b"jpeg" * 100000)])
+    peer = sender.replica_id
+    frames = sender.export_chunks(after=receiver.sync_cursor(peer),
+                                  secret=secret, encryption_key=key)
+    if frames is not None:
+        receiver.apply_chunks(frames, peer=peer, secret=secret, encryption_key=key)
+    assert receiver.read_payload(1) == b"jpeg" * 100000</code></pre>
+<p>一次传输一条变更，循环到返回 <code>None</code> 为止。每块使用 HMAC 认证。设置加密密钥后启用 AES-GCM 并拒收明文块，块大小和顺序仍可见。缺块、乱序或内容受损时整条变更中止，从已提交的游标重新传输该条记录。</p>
+<p>每块默认 256 KiB，描述信息和原始附件合计默认上限 128 MiB，其中描述信息最多 32 MiB。发送端会加载附件，接收端在内存中重组单条记录，请预留整条记录及临时副本所需的内存。原有 <code>export_changes</code> 接口继续使用明文包和 32 MiB 上限。</p>
 <h3 id="operations">运行监控与维护</h3>
 <p>在应用连接上调用 db.metrics() 获取各操作的累计耗时分布、失败次数和当前存储用量。db.prometheus() 返回可供采集的文本。指标不含记忆内容和来源名称，不会启动网络服务。</p>
 <p>下列命令针对已有数据库。前两项以只读方式打开。使用 SQLCipher 时为每条命令加上 <code>--key-file /run/secrets/robot.key</code>。备份默认沿用源密钥，添加 <code>--destination-key-file</code> 可更换备份密钥。</p>
@@ -399,6 +422,7 @@ riemanndb-admin check restored.db</code></pre>
 </tbody></table>
 <p>先保留原文件。<code>check</code> 用写锁深度校验，<code>rebuild</code> 重建文本和空间索引。<code>maintain --max-rows 64</code> 执行维护，可能删除到期记录。空闲时且有临时空间再运行 <code>compact</code>。所有操作均需指定数据库路径。</p>
 <h3 id="recovery">可靠性与恢复</h3>
+<p>深度校验覆盖元数据 JSON、向量归一化、事件标识、结论值、图结构和维护触发器。1.1 为含向量或非空元数据的新记录保存校验摘要。旧记录仍执行结构校验。发现异常时，不发布备份或升级副本。</p>
 <p>首次打开 v0.1 至 v0.9 数据库会单向升级到格式 7，v0.1 还需读取附件建立校验值。升级前先关闭所有连接并备份原文件。SQLite 重开时自动处理残留的事务日志。本版本请求 EXTRA 同步和 fullfsync，实际持久性取决于操作系统、文件系统和设备的刷盘支持。</p>
 <p>提供 <code>event_id</code> 启用幂等。<code>source</code> 默认为 default。同一来源与事件 ID 重试时，内容一致返回原 ID，冲突抛出 EventConflictError。删除后的保护期从首次入库算起，期内重试抛出 EventGoneError。删除当前事实后，时间戳不晚于该记录的观测仅进入历史。升级前已删除的事实无法补建标记。</p>
 <pre><code class="python">from pathlib import Path
@@ -417,6 +441,10 @@ with TemporaryDirectory() as work:
         assert copy.check_integrity()
         assert copy.get(key).text == "Door"</code></pre>
 <p>备份和恢复仅发布到支持硬链接的新文件路径，支持可信的格式 2 至 7 快照，旧快照只升级恢复副本。<code>health_check()</code> 报告 SQLite 快检、页大小总计和容量。<code>check_integrity()</code> 检查外键、全文与空间索引、附件校验值和用量，失败会抛出异常。先保留原文件，再用 <code>rebuild_indexes()</code> 重建派生索引。深度检查与重建会占用写锁。逻辑预算另计每条幂等记录的 64 字节，删除标记与索引占用额外磁盘空间。</p>
+<h3 id="endurance">持续写入与实机验证</h3>
+<p>在仓库根目录运行 <code>python -m benchmarks.ingest --directory . --seconds 30</code> 对比不同批量的写入。实机模式会检查 Linux 设备树和 ARM64。选择 <code>jetson</code> 或 <code>raspberry-pi</code>，分别运行每种时长。<a href="https://github.com/RiemannChow/RiemannDB/blob/main/benchmarks/README.zh-CN.md#板端耐久测试">测试指南 ↗</a> 覆盖 24 小时、72 小时和 7 天日志、延迟阈值及六份报告的验收。CI 运行短测并模拟故障，实机结果以完整板端日志为准。</p>
+<pre><code>riemanndb-endurance --directory . --seconds 300 --hz 2 --batch 8
+riemanndb-endurance --directory . --duration 24h --profile jetson --require-board &gt; jetson-24h.jsonl</code></pre>
 <h3 id="acceptance">1.0 升级与上线验收</h3>
 <p>首次以可写方式打开格式 7 的文件时，数据库会补充撤回追踪表。ROS 2 录制器只关联已提交的位姿。新位姿被拒绝且没有可用的历史位姿时，图像和惯性数据保留空坐标。深度校验、备份、恢复和升级都会拒绝范数为零或非有限的向量，包括全零量化向量。</p>
 <p>1.x 保留公开 Python API 的调用方式、参数默认值和返回对象字段。升级前停止写入，将旧库升级为经过校验的新副本，再用应用查询验证。保留原文件供切换前回退。切换后产生的新写入不会自动回传。</p>

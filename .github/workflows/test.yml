@@ -35,6 +35,8 @@ jobs:
         run: |
           python -I -c 'from riemanndb import MemoryDB; db = MemoryDB("rover.db"); db.remember("frame"); db.close()'
           riemanndb-admin status rover.db --warn-at 0.85
+          riemanndb-admin storage rover.db
+          riemanndb-endurance --directory . --seconds 2 --hz 2 --batch 8
           riemanndb-admin metrics rover.db | grep -Fx "riemanndb_records 1"
           riemanndb-admin backup rover.db snapshot.db
           riemanndb-admin restore snapshot.db restored.db
@@ -65,13 +67,14 @@ jobs:
       - name: Install both wheels and exercise native search
         run: |
           python -m pip wheel --no-deps . ./native -w dist
-          python -m pip install --only-binary=:all: 'sqlcipher3>=0.6.5,<0.7'
+          python -m pip install --only-binary=:all: 'sqlcipher3>=0.6.5,<0.7' 'cryptography>=43'
           python -m pip install --no-index dist/*.whl
           python -I -c 'from riemanndb import MemoryDB; db = MemoryDB(":memory:", backend="rust"); db.close()'
           python -W error -m unittest discover -v
           riemanndb-acceptance --directory "$RUNNER_TEMP" --backend rust --cycles 20
           python -m benchmarks.vector_search --rows 1024 --dim 64 --queries 5
           python -m benchmarks.edge --rows 1000 --dim 64 --batch 250
+          python -m benchmarks.ingest --directory "$RUNNER_TEMP" --seconds 3 --batches 1 16 64
           python -I -m riemanndb.device --directory "$RUNNER_TEMP" --profile raspberry-pi
           python -I -m riemanndb.device --directory "$RUNNER_TEMP" --profile jetson
 

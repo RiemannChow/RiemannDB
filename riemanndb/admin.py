@@ -16,6 +16,7 @@ def _parser():
     parser = argparse.ArgumentParser(prog="riemanndb-admin", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for cmd, help_text in (
+        ("storage", "main file page breakdown and shared budget"),
         ("status", "read-only quick check, capacity and counts"),
         ("metrics", "read-only Prometheus storage gauges"),
         ("check", "verify indexes, checksums and database invariants"),
@@ -60,8 +61,10 @@ def _run(args):
         copy = MemoryDB.upgrade if cmd == "upgrade" else MemoryDB.restore
         copy(args.database, args.destination, key=key)
         return {"ok": True}, 0
-    readonly = cmd in ("status", "metrics")
+    readonly = cmd in ("status", "metrics", "storage")
     with MemoryDB(args.database, key=key, read_only=readonly, auto_migrate=False) as db:
+        if cmd == "storage":
+            return db.storage_report(), 0
         if readonly:
             snapshot = db.metrics()
             gauges = snapshot["gauges"]
@@ -76,8 +79,10 @@ def _run(args):
             if args.database_bytes is not None:
                 page_metrics(
                     gauges,
-                    db._db.execute("PRAGMA page_size").fetchone()[0],
-                    args.database_bytes,
+                    int(db._db.execute("PRAGMA page_size").fetchone()[0]),
+                    min(
+                        args.database_bytes, gauges.get("page_limit_bytes", args.database_bytes)
+                    ),
                 )
             if cmd == "metrics":
                 return prometheus(snapshot), 0

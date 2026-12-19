@@ -26,6 +26,7 @@ TREES = (
     "ecc5b951ac516b3d56f333c22f278e5441ebccc2",
     "e5b7b8f2b93c1e2cd1ad511ee2f7a2609742bd52",
     "9cbf39b034720879bd72bb70c759ad8d17ebc731",
+    "42d3d5740876d2add99b9a43e1a56b4a62630b34",
 )
 
 WRITE = """
@@ -162,7 +163,7 @@ def main():
         parser.error("assertions must be enabled")
     results = []
     with tempfile.TemporaryDirectory() as tmp:
-        versions = [f"0.{i}.0" for i in range(1, 10)] + ["1.0.0"]
+        versions = [f"0.{i}.0" for i in range(1, 10)] + ["1.0.0", "1.0.1"]
         for version, revision in zip(versions, TREES, strict=True):
             root = Path(tmp) / version
             wheel = build(root, revision)

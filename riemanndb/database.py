@@ -21,7 +21,9 @@ from . import (
     retrieval,
     schema,
     security,
+    storage,
     sync,
+    transfer,
 )
 from . import metrics as telemetry
 from .model import Memory, Point, Policy, finite, priority, unit
@@ -66,12 +68,14 @@ class MemoryDB:
         self._worker: MaintenanceWorker | None = None
         self.limits = limits or ResourceLimits()
         self._retry_cursor = b""
+        self._page_limit = self.limits.database_bytes
         self._clock = clock
         self._key = key
         self._read_only = read_only
         self._db = security.connect(path, key=key, read_only=read_only)
         try:
             self.limits.apply(self._db)
+            self._local_pages = self._db.execute("PRAGMA max_page_count").fetchone()[0]
             self._db.execute("PRAGMA foreign_keys=ON")
             self._db.execute("PRAGMA synchronous=EXTRA")
             self._db.execute("PRAGMA fullfsync=ON")
@@ -93,8 +97,8 @@ class MemoryDB:
                     schema.migrate(self._db)
                 schema.verify_format(self._db)
                 if not read_only:
-                    retention.compact_guards(self._db, self.limits.database_bytes is not None)
-                    schema.install_withdrawals(self._db)
+                    retention.compact_guards(self._db, self._page_limit is not None)
+                    schema.install_tracking(self._db)
                 saved = self._db.execute("SELECT policy FROM config").fetchone()[0]
                 self.policy = Policy(**json.loads(saved))
                 if policy is not None and self.policy != policy:
@@ -117,19 +121,31 @@ class MemoryDB:
             raise PermissionError("this database is read-only")
 
     @contextmanager
-    def _transaction(self, write: bool = True):
+    def _transaction(self, write: bool = True, *, admit=False):
         if write:
             self._require_writer()
         db = self._db
         db.execute("BEGIN IMMEDIATE" if write else "BEGIN")
         try:
+            if write:
+                # Refresh after acquiring the writer lock, including connections
+                # opened before another writer changed the shared policy.
+                limit, reserve = storage.policy(db, self.limits.database_bytes)
+                if limit != self._page_limit:
+                    if limit is None:
+                        db.execute(f"PRAGMA max_page_count={self._local_pages}")
+                    else:
+                        ResourceLimits(database_bytes=limit).apply(db)
+                    self._page_limit = limit
             yield db
+            if write and admit:
+                storage.check_reserve(db, limit, reserve)
             db.commit()
         except BaseException as exc:
             db.rollback()
             if (
                 write
-                and self.limits.database_bytes is not None
+                and self._page_limit is not None
                 and (
                     getattr(exc, "sqlite_errorcode", None) == 13
                     or str(exc) == "database or disk is full"
@@ -162,7 +178,7 @@ class MemoryDB:
     @telemetry.measured
     def publish(self, keys: Iterable[int]) -> int:
         """Share local IDs in dependency order. Return the number newly enrolled."""
-        with self._transaction() as db:
+        with self._transaction(admit=True) as db:
             return sync.publish(db, keys, finite(self._clock(), "clock"))
 
     def sync_cursor(self, peer: str) -> int:
@@ -194,6 +210,49 @@ class MemoryDB:
             self._indexes.clear()
         return result
 
+    def export_chunks(
+        self,
+        *,
+        after: int,
+        secret: bytes,
+        encryption_key: bytes | None = None,
+        chunk_bytes: int = 256 * 1024,
+        max_bytes: int = transfer.DEFAULT_LIMIT,
+    ):
+        """Snapshot one feed entry, then stream authenticated frames outside the lock."""
+        with self._transaction(write=False) as db:
+            return transfer.export(
+                db,
+                self.replica_id,
+                finite(self._clock(), "clock"),
+                after,
+                secret,
+                encryption_key,
+                chunk_bytes,
+                max_bytes,
+            )
+
+    @telemetry.measured
+    def apply_chunks(
+        self,
+        chunks: Iterable[bytes],
+        *,
+        peer: str,
+        secret: bytes,
+        encryption_key: bytes | None = None,
+        max_bytes: int = transfer.DEFAULT_LIMIT,
+    ) -> sync.SyncResult:
+        """Authenticate and assemble one complete entry before taking the writer lock."""
+        self._require_writer()
+        after, entries, payload = transfer.receive(
+            chunks, peer, secret, encryption_key, max_bytes
+        )
+        with self._transaction() as db:
+            result = sync.apply_entries(self, db, peer, after, entries, binary=payload)
+        if result.removed:
+            self._indexes.clear()
+        return result
+
     def start_maintenance(self, *, interval_s: float = 60, batch_size: int = 64) -> None:
         """Offload age-based transitions to a dedicated file connection."""
         self._require_writer()
@@ -216,13 +275,28 @@ class MemoryDB:
             worker, self._worker = self._worker, None
             worker.stop()
 
+    def set_storage_budget(self, database_bytes: int | None, *, reserve_bytes: int = 0) -> None:
+        """Persist a shared main-file cap. None removes only the shared policy."""
+        with self._transaction() as db:
+            storage.configure(db, database_bytes, reserve_bytes)
+
+    def storage_report(self) -> dict:
+        """Account for all pages including indexes, guards and withdrawal metadata."""
+        with self._transaction(write=False) as db:
+            limit, reserve = storage.policy(db, self.limits.database_bytes)
+            return {
+                **telemetry.gauges(db, finite(self._clock(), "clock"), limit),
+                "maintenance_reserve_bytes": reserve,
+                "occupied_by_category": storage.breakdown(db),
+            }
+
     def metrics(self) -> dict:
         """Take a content-free snapshot. Counters cover this connection's lifetime."""
         with self._transaction(write=False) as db:
             stats = self.stats()
-            values = telemetry.gauges(
-                db, finite(self._clock(), "clock"), self.limits.database_bytes
-            )
+            limit, reserve = storage.policy(db, self.limits.database_bytes)
+            values = telemetry.gauges(db, finite(self._clock(), "clock"), limit)
+            values["maintenance_reserve_bytes"] = reserve
             values.update({k: stats[k] for k in ("records", "used_bytes", "budget_bytes")})
             values["budget_ratio"] = stats["used_bytes"] / stats["budget_bytes"]
             values["index_reserved_bytes"] = sum(i.reserved for i in self._indexes.values())
@@ -249,6 +323,7 @@ class MemoryDB:
         with self._transaction(write=False) as db:
             page = int(db.execute("PRAGMA page_size").fetchone()[0])
             cache = db.execute("PRAGMA cache_size").fetchone()[0]
+            budget, _ = storage.policy(db, self.limits.database_bytes)
             tiers = dict.fromkeys(retention.TIERS, 0)
             for stage, count in db.execute(
                 "SELECT stage,count(*) FROM memories GROUP BY stage"
@@ -257,8 +332,11 @@ class MemoryDB:
             return {
                 "tiers": tiers,
                 "page_bytes": page * db.execute("PRAGMA page_count").fetchone()[0],
-                "database_limit_bytes": page
-                * db.execute("PRAGMA max_page_count").fetchone()[0],
+                "database_limit_bytes": (
+                    page * min(budget // page, 4294967294)
+                    if budget
+                    else page * self._local_pages
+                ),
                 "cache_target_bytes": cache * page if cache >= 0 else -cache * 1024,
                 "index_reserved_bytes": sum(i.reserved for i in self._indexes.values()),
                 "index_limit_bytes": self.limits.index_bytes,
@@ -274,7 +352,7 @@ class MemoryDB:
         available = self.limits.index_bytes
         if available is not None:
             available -= sum(i.reserved for i in self._indexes.values())
-        with self._transaction(write=persist) as db:
+        with self._transaction(write=persist, admit=persist) as db:
             index = retrieval.build(
                 db,
                 self._native,
@@ -353,7 +431,7 @@ class MemoryDB:
         if any(type(i) is not int or not 0 < i < 2**63 for i in parents):
             raise ValueError("evidence must contain positive observation IDs")
         parents = tuple(sorted(set(parents)))
-        with self._transaction() as db:
+        with self._transaction(admit=True) as db:
             now = self._before_write(db)
             if observed_at is not None and finite(observed_at, "observed_at") > now:
                 raise ValueError("a claim cannot be observed in the future")
@@ -437,7 +515,7 @@ class MemoryDB:
         A fact names a single-valued property. The largest (observed_at,
         confidence, id) wins. Late observations are kept as history.
         """
-        with self._transaction() as db:
+        with self._transaction(admit=True) as db:
             now = self._before_write(db)
             return self._insert(
                 db,
@@ -467,14 +545,14 @@ class MemoryDB:
             self._worker.check()
         now = finite(self._clock(), "clock")
         self._retry_cursor = retention.before_write(
-            db, self.policy, now, self.limits.database_bytes is not None, self._retry_cursor
+            db, self.policy, now, self._page_limit is not None, self._retry_cursor
         )
         return now
 
     @telemetry.measured
     def remember_many(self, observations: Iterable[dict]) -> list[int]:
         """Commit a batch with a common ingestion time or roll back every write."""
-        with self._transaction() as db:
+        with self._transaction(admit=True) as db:
             now = self._before_write(db)
             keys = [
                 self._insert(db, now, None, None, **observation) for observation in observations
@@ -627,6 +705,11 @@ class MemoryDB:
         if origin:
             db.execute("INSERT INTO origins VALUES(?,?,?)", (key, *origin))
         db.execute("INSERT INTO words(rowid,body) VALUES(?,?)", (key, codec.tokens(text)))
+        if blob or meta != "{}":
+            db.execute(
+                "INSERT INTO content_checks VALUES(?,?)",
+                (key, codec.content_digest(meta, blob)),
+            )
         if payload:
             db.execute("INSERT INTO media(id,payload) VALUES(?,?)", (key, payload))
         retention.maintain(db, self.policy, now, writing=key, defer=self._worker is not None)

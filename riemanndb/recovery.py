@@ -35,6 +35,78 @@ def unpack_payload(data: bytes | None, compressed: bool, digest: bytes | None) -
     return content
 
 
+def _finite_json(value):
+    number = float(value)
+    if not math.isfinite(number):
+        raise ValueError("non-finite metadata")
+    return number
+
+
+def _structures(db):
+    tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    triggers = {
+        row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='trigger'")
+    }
+    required = {
+        "inserted",
+        "resized",
+        "deleted",
+        "retire_event",
+        "retire_fact",
+        "retract",
+        "withdraw_fact",
+        "withdraw_claim",
+    }
+    if "withdrawal_links" in tables:
+        required.add("preserve_withdrawals")
+        if db.execute("SELECT 1 FROM withdrawal_links WHERE remote_id<=0 LIMIT 1").fetchone():
+            raise IntegrityError("invalid withdrawal reference")
+    if not required.issubset(triggers):
+        raise IntegrityError("missing maintenance trigger")
+    if (
+        "storage_policy" in tables
+        and not db.execute(
+            "SELECT 1 FROM storage_policy WHERE id=1 AND ceiling>reserve AND reserve>=0"
+        ).fetchone()
+    ):
+        raise IntegrityError("invalid storage policy")
+    if db.execute("""SELECT 1 FROM spaces WHERE typeof(dimensions)!='integer' OR dimensions NOT BETWEEN 1 AND 16384
+        UNION ALL SELECT 1 FROM memories WHERE active NOT IN (0,1) OR pinned NOT IN (0,1)
+            OR hits<0 OR size<0 OR confidence NOT BETWEEN 0 AND 1 OR importance NOT BETWEEN 0 AND 1
+            OR (x IS NULL)!=(y IS NULL) OR (x IS NULL)!=(z IS NULL)
+            OR max(abs(x),abs(y),abs(z))>1e30 OR length(event_key)!=32 OR length(fingerprint)!=32
+        UNION ALL SELECT 1 FROM retired WHERE length(event_key)!=32 OR typeof(event_key)!='blob'
+        UNION ALL SELECT 1 FROM redactions WHERE length(digest)!=32
+        UNION ALL SELECT 1 FROM media WHERE compressed NOT IN (0,1)
+        UNION ALL SELECT 1 FROM sync_progress WHERE length(peer)!=32 OR peer GLOB '*[^a-f0-9]*'
+        UNION ALL SELECT 1 FROM origins WHERE remote_id<=0
+        UNION ALL SELECT 1 FROM claims c JOIN memories m ON m.id=c.id
+            WHERE m.text!=c.value OR m.modality!='claim' OR m.source IS NULL
+        UNION ALL SELECT 1 FROM graph_cache g WHERE nodes<0 OR cutoff<0 OR length(digest)!=32
+            OR (SELECT count(*) FROM graph_chunks c WHERE c.space=g.space)!=(nodes+127)/128
+        UNION ALL SELECT 1 FROM graph_chunks c JOIN graph_cache g USING(space)
+            WHERE c.seq<0 OR c.seq>=(g.nodes+127)/128 OR length(c.links)=0 LIMIT 1""").fetchone():
+        raise IntegrityError("invalid memory, event, replica or index structure")
+    for row in db.execute(
+        "SELECT id,metadata,observed,touched,base,expires,received FROM memories"
+    ):
+        try:
+            if not isinstance(row[1], str) or not isinstance(
+                json.loads(row[1], parse_float=_finite_json, parse_constant=_finite_json), dict
+            ):
+                raise TypeError("expected a metadata object")
+            if any(v is not None and not math.isfinite(v) for v in row[2:]):
+                raise ValueError("invalid numeric field")
+        except (ValueError, TypeError, RecursionError) as exc:
+            raise IntegrityError(f"invalid metadata or timestamp on memory {row[0]}") from exc
+    if "content_checks" in tables:
+        for key, meta, blob, digest in db.execute(
+            "SELECT id,metadata,vector,c.digest FROM content_checks c JOIN memories USING(id)"
+        ):
+            if codec.content_digest(meta, blob) != digest:
+                raise IntegrityError(f"damaged metadata or vector on memory {key}")
+
+
 def check(db: sqlite3.Connection) -> bool:
     """Run inside a write transaction for the FTS5 integrity-check command."""
     schema.verify_format(db)
@@ -45,7 +117,10 @@ def check(db: sqlite3.Connection) -> bool:
     config = db.execute("SELECT policy,used FROM config WHERE id=1").fetchone()
     if config is None:
         raise IntegrityError("missing database configuration")
-    policy = Policy(**json.loads(config[0]))
+    try:
+        policy = Policy(**json.loads(config[0]))
+    except (ValueError, TypeError) as exc:
+        raise IntegrityError("invalid policy") from exc
     if (
         config[1] != db.execute("SELECT coalesce(sum(size),0) FROM memories").fetchone()[0]
         or config[1] > policy.budget_bytes
@@ -88,8 +163,17 @@ def check(db: sqlite3.Connection) -> bool:
             raise IntegrityError(f"invalid vector encoding on memory {key}")
         values = struct.unpack(f"{dimensions}b" if cold else f"<{dimensions}f", blob)
         norm = math.hypot(*values)
-        if not norm or not math.isfinite(norm):
+        if (
+            not norm
+            or not math.isfinite(norm)
+            or (
+                max(map(abs, values)) != 127
+                if cold
+                else not math.isclose(norm, 1, rel_tol=1e-5)
+            )
+        ):
             raise IntegrityError(f"invalid vector norm on memory {key}")
+    _structures(db)
     for key, data, compressed, digest in db.execute(
         """SELECT id,payload,compressed,digest FROM memories LEFT JOIN media USING(id)
            WHERE payload IS NOT NULL OR digest IS NOT NULL"""
