@@ -45,6 +45,12 @@ class SensorMapper:
         self.poses = deque(maxlen=128)
 
     def map(self, kind, topic, message):
+        """Map an ordered stream directly, without the recorder's commit barrier."""
+        row = self.decode(kind, topic, message)
+        return self.associate(row, self.poses)
+
+    def decode(self, kind, topic, message):
+        """Copy the message before returning from the sensor callback."""
         ns = _stamp_ns(message)
         sensor_frame = message.header.frame_id
         meta = {
@@ -67,9 +73,6 @@ class SensorMapper:
             if max(map(abs, position)) > 1e30:
                 raise ValueError("position outside R-tree range")
             meta["child_frame"] = message.child_frame_id
-            if any(p[0] == ns and p[1:] != (sensor_frame, position) for p in self.poses):
-                raise ValueError("conflicting pose at identical timestamp")
-            self.poses.append((ns, sensor_frame, position))
             row.update(text="Robot odometry", frame=sensor_frame, position=position)
             return row
         if kind == "image":
@@ -85,14 +88,29 @@ class SensorMapper:
             row["text"] = "Inertial measurement"
         else:
             raise ValueError("unsupported sensor kind")
+        return row
+
+    def associate(self, row, poses):
+        """Bind against a writer-owned pose history, leaving queued input untouched."""
+        ns = row["metadata"]["stamp_ns"]
+        if row["modality"] == "odometry":
+            pose = (ns, row["frame"], row["position"])
+            if any(p[0] == ns and p != pose for p in poses):
+                raise ValueError("conflicting pose at identical timestamp")
+            poses.append(pose)
+            return row
         pose = max(
-            (p for p in reversed(self.poses) if 0 <= ns - p[0] <= self.max_age_ns),
+            (p for p in reversed(poses) if 0 <= ns - p[0] <= self.max_age_ns),
             key=lambda p: p[0],
             default=None,
         )
         if pose:
-            row.update(frame=pose[1], position=pose[2])
-            meta["pose_stamp_ns"] = pose[0]
+            return {
+                **row,
+                "frame": pose[1],
+                "position": pose[2],
+                "metadata": {**row["metadata"], "pose_stamp_ns": pose[0]},
+            }
         return row
 
 
@@ -125,7 +143,7 @@ class Recorder:
             self._counts["dropped"] += 1
             return False
         try:
-            row = self.mapper.map(kind, topic, message)
+            row = self.mapper.decode(kind, topic, message)
             self._queue.put_nowait(row)
         except queue.Full:
             self._counts["dropped"] += 1
@@ -141,18 +159,37 @@ class Recorder:
         return {**self._counts, "queued": self._queue.qsize()}
 
     def _write(self, db, batch):
+        # A pose becomes visible to later batches only if its write commits.
+        staged = self.mapper.poses.copy()
         try:
-            db.remember_many(batch)
-            self._counts["processed"] += len(batch)
-        except (CapacityError, EventConflictError, EventGoneError):
-            # Batch rollback leaves all event IDs retryable. Isolate a single
-            # stale/reused timestamp or budget rejection from healthy frames.
-            for row in batch:
-                try:
-                    db.remember(**row)
-                    self._counts["processed"] += 1
-                except (CapacityError, EventConflictError, EventGoneError):
-                    self._counts["rejected"] += 1
+            mapped = [self.mapper.associate(row, staged) for row in batch]
+        except ValueError:
+            pass  # Isolate a conflicting timestamp in the ordered retry below.
+        else:
+            try:
+                db.remember_many(mapped)
+            except (CapacityError, EventConflictError, EventGoneError):
+                pass
+            else:
+                self.mapper.poses = staged
+                self._counts["processed"] += len(batch)
+                return
+
+        # Recompute each association from the last committed state on rollback.
+        for row in batch:
+            staged = self.mapper.poses.copy()
+            try:
+                mapped_row = self.mapper.associate(row, staged)
+            except ValueError:
+                self._counts["invalid"] += 1
+                continue
+            try:
+                db.remember(**mapped_row)
+            except (CapacityError, EventConflictError, EventGoneError):
+                self._counts["rejected"] += 1
+            else:
+                self.mapper.poses = staged
+                self._counts["processed"] += 1
 
     def _run(self, path, profile, key):
         try:

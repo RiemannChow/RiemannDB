@@ -7,7 +7,15 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from riemanndb import CapacityError, MemoryDB, Policy, ResourceLimits, retrieval, schema
+from riemanndb import (
+    CapacityError,
+    EventGoneError,
+    MemoryDB,
+    Policy,
+    ResourceLimits,
+    retrieval,
+    schema,
+)
 
 
 class ResourceTests(unittest.TestCase):
@@ -32,6 +40,39 @@ class ResourceTests(unittest.TestCase):
             self.assertTrue(db.check_integrity())
         with self.assertRaises(CapacityError):
             MemoryDB(self.path, limits=ResourceLimits(database_bytes=4096))
+
+    def test_retry_guards_survive_page_pressure_until_window_expires(self):
+        limits = ResourceLimits(database_bytes=512 * 1024)
+        policy = Policy(budget_bytes=4096)
+        self.now = 100
+        with MemoryDB(":memory:", limits=limits, policy=policy, clock=lambda: self.now) as db:
+
+            def frame(i):
+                return db.remember("frame", source="cam", event_id=str(i))
+
+            for i in range(6000):
+                frame(i)
+            gauges = db.metrics()["gauges"]
+            self.assertEqual(gauges["retired_events"] + gauges["records"], 6000)
+            self.assertEqual(
+                gauges["page_headroom_bytes"],
+                limits.database_bytes - gauges["page_bytes"] + gauges["freelist_bytes"],
+            )
+            self.assertGreater(gauges["page_limit_ratio"], 0.75)
+            with self.assertRaises(CapacityError):
+                for i in range(6000, 10000):
+                    frame(i)
+            self.assertEqual(
+                db.metrics()["gauges"]["retired_events"] + db.stats()["records"], i
+            )
+            with self.assertRaises(EventGoneError):
+                frame(0)
+            self.now += policy.retry_window_s
+            self.assertIsNotNone(frame(0))
+            db.maintain()
+            self.assertEqual(db.metrics()["gauges"]["retired_events"], 0)
+            self.assertIsNotNone(frame(i))
+            self.assertTrue(db.check_integrity())
 
     def test_stages_and_bounded_pass(self):
         policy = Policy(warm_after_s=10, cold_after_s=20, archive_after_s=30)

@@ -227,6 +227,32 @@ UPGRADE_V4 = [
 ]
 
 
+def install_withdrawals(db: sqlite3.Connection) -> None:
+    """Add content-free withdrawal tracking to writable format 7 files."""
+    # Preserve a peer's ability to withdraw derivatives, even after local TTL,
+    # explicit forgetting or eviction breaks one or more evidence edges. Move
+    # just the opaque references to surviving children, never the original data.
+    db.execute("""CREATE TABLE IF NOT EXISTS withdrawal_links (
+        child INTEGER NOT NULL REFERENCES claims(id) ON DELETE CASCADE,
+        peer TEXT NOT NULL REFERENCES sync_progress(peer),
+        remote_id INTEGER NOT NULL, PRIMARY KEY(child,peer,remote_id)
+    ) WITHOUT ROWID""")
+    db.execute("""CREATE INDEX IF NOT EXISTS by_withdrawal
+                  ON withdrawal_links(peer,remote_id)""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS preserve_withdrawals BEFORE DELETE ON memories
+        WHEN EXISTS(SELECT 1 FROM evidence WHERE parent=old.id) BEGIN
+            INSERT OR IGNORE INTO withdrawal_links
+            WITH RECURSIVE ancestors(id) AS (
+                VALUES(old.id) UNION SELECT parent FROM evidence JOIN ancestors ON child=id
+            ), links(peer,remote_id) AS (
+                SELECT peer,remote_id FROM origins JOIN ancestors ON local_id=id
+                UNION SELECT peer,remote_id FROM withdrawal_links JOIN ancestors ON child=id
+            )
+            SELECT e.child,l.peer,l.remote_id FROM evidence e CROSS JOIN links l
+            WHERE e.parent=old.id;
+        END""")
+
+
 def verify_format(db: sqlite3.Connection) -> None:
     version = db.execute("PRAGMA user_version").fetchone()[0]
     if version != VERSION:

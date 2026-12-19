@@ -12,7 +12,28 @@ TIERS = ("hot", "warm", "cold", "archive")
 
 
 class CapacityError(Exception):
-    """The write would displace pinned or more valuable memories."""
+    """The write cannot fit within the configured limits."""
+
+
+class StorageFull(CapacityError, sqlite3.OperationalError):
+    """Keep the SQLite error contract while allowing recorders to handle pressure."""
+
+
+def compact_guards(db: sqlite3.Connection, limited: bool) -> bool:
+    """The secondary age index duplicates every digest in this WITHOUT ROWID table."""
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='index' AND name='retired_age'"
+    ).fetchone():
+        return True
+    if limited:
+        occupied = (
+            db.execute("PRAGMA page_count").fetchone()[0]
+            - db.execute("PRAGMA freelist_count").fetchone()[0]
+        )
+        if occupied * 4 >= db.execute("PRAGMA max_page_count").fetchone()[0] * 3:
+            db.execute("DROP INDEX retired_age")
+            return True
+    return False
 
 
 def _advance(db: sqlite3.Connection, key: int, stage: int) -> int:
@@ -39,13 +60,47 @@ def _advance(db: sqlite3.Connection, key: int, stage: int) -> int:
     return saved
 
 
-def expire(
-    db: sqlite3.Connection, policy: Policy, now: float, limit: int = -1
-) -> tuple[int, int]:
-    expired = db.execute(
+def _expire_memories(db: sqlite3.Connection, now: float, limit: int) -> int:
+    return db.execute(
         "DELETE FROM memories WHERE id IN (SELECT id FROM memories WHERE expires<=? LIMIT ?)",
         (now, limit),
     ).rowcount
+
+
+def before_write(db, policy, now, limited, after):
+    if not compact_guards(db, limited):
+        expire(db, policy, now)
+        return b""
+    if limited:
+        # A partial sweep may free bytes but no complete page for a B-tree split.
+        available = (
+            db.execute("PRAGMA max_page_count").fetchone()[0]
+            - db.execute("PRAGMA page_count").fetchone()[0]
+            + db.execute("PRAGMA freelist_count").fetchone()[0]
+        )
+        if available <= 2:
+            db.execute("DELETE FROM retired WHERE received<=?", (now - policy.retry_window_s,))
+            _expire_memories(db, now, -1)
+            return b""
+    _expire_memories(db, now, -1)
+    # Bound ingestion work even without the age index. The cursor is only a
+    # sweep hint. Exact expiry on retry is enforced separately in events.lookup.
+    rows = db.execute(
+        "SELECT event_key,received FROM retired WHERE event_key>? ORDER BY event_key LIMIT 32",
+        (after,),
+    ).fetchall()
+    cutoff = now - policy.retry_window_s
+    db.executemany(
+        "DELETE FROM retired WHERE event_key=?",
+        ((key,) for key, received in rows if received <= cutoff),
+    )
+    return rows[-1][0] if len(rows) == 32 else b""
+
+
+def expire(
+    db: sqlite3.Connection, policy: Policy, now: float, limit: int = -1
+) -> tuple[int, int]:
+    expired = _expire_memories(db, now, limit)
     retired = db.execute(
         """DELETE FROM retired WHERE event_key IN
            (SELECT event_key FROM retired WHERE received<=? LIMIT ?)""",

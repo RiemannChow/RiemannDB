@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.0.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.0.1-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -41,6 +41,12 @@ with MemoryDB("robot.db") as db:
 
 ## 1.0 升级与上线验收
 
+**1.0.1 修复说明**
+
+建议同步双方一起升级到 1.0.1。接收端按发布顺序处理同一时刻的替换和撤回。新结论到期后，同一来源的旧结论也会失效。导入记录过期或被淘汰时，仍依赖它的结论会保留撤回所需的副本 ID 和记录 ID。如果 1.0.0 已丢失对应关系或确认了未正确处理的更新，升级无法恢复这段历史，请对照可信数据源核对旧副本。
+
+首次以可写方式打开格式 7 的文件时，数据库会补充撤回追踪表。ROS 2 录制器只关联已提交的位姿。新位姿被拒绝且没有可用的历史位姿时，图像和惯性数据保留空坐标。深度校验、备份、恢复和升级都会拒绝范数为零或非有限的向量，包括全零量化向量。
+
 1.x 保留公开 Python API 的调用方式、参数默认值和返回对象字段。升级前停止写入，将旧库升级为经过校验的新副本，再用应用查询验证。保留原文件供切换前回退。切换后产生的新写入不会自动回传。 [升级指南](https://riemannchow.github.io/RiemannDB/zh/#acceptance)
 
 ```bash
@@ -49,7 +55,7 @@ riemanndb-admin check candidate.db
 riemanndb-acceptance --directory . --cycles 100
 ```
 
-## v1.0.0 的六项能力
+## v1.0.1 的六项能力
 
 | 能力 | 行为 |
 | --- | --- |
@@ -124,7 +130,7 @@ riemanndb-ros2 --ros-args -p database:=robot.db -p robot_id:=rover
 在应用连接上调用 db.metrics() 获取各操作的累计耗时分布、失败次数和当前存储用量。db.prometheus() 返回可供采集的文本。指标不含记忆内容和来源名称，不会启动网络服务。 [运维指南](https://riemannchow.github.io/RiemannDB/zh/#operations)
 
 ```bash
-riemanndb-admin status robot.db --warn-at 0.85
+riemanndb-admin status robot.db --database-bytes 536870912 --warn-at 0.85
 riemanndb-admin metrics robot.db
 riemanndb-admin backup robot.db snapshot.db
 riemanndb-admin restore snapshot.db restored.db
@@ -132,6 +138,8 @@ riemanndb-admin check restored.db
 ```
 
 ## 设备资源管理
+
+关注退役事件数 `retired_events` 和主文件剩余空间 `page_headroom_bytes`。后者包含可复用的数据页，文件系统可用空间需单独检查。设置主文件上限后，已占用页数达到 75% 时，写入端可移除重试记录的辅助索引，改为分批清理摘要。默认 30 天重试保护期保持不变。触及上限时捕获 `CapacityError`，暂停采集并执行维护，回收到期记录。若剩余数据和有效摘要仍需更多空间，请提高上限。
 
 使用 `ResourceLimits` 控制每个连接的数据库页数上限、SQLite 缓存目标和 HNSW 预留预算。可选温数据和归档阶段，在保留附件原文的前提下分层压缩。`remember_many()` 原子提交一批记录。文件数据库可调用 `start_maintenance(interval_s=60, batch_size=64)` 分批维护，用 `resource_usage()` 检查分层和预算。[资源管理指南](https://riemannchow.github.io/RiemannDB/zh/#resources)
 

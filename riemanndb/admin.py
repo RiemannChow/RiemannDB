@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .database import MemoryDB
 from .device import read_key_file
-from .metrics import prometheus
+from .metrics import page_metrics, prometheus
 
 
 def _parser():
@@ -35,12 +35,16 @@ def _parser():
             sub.add_argument("destination", type=Path)
         if cmd == "backup":
             sub.add_argument("--destination-key-file", type=Path)
+        if cmd in ("metrics", "status"):
+            sub.add_argument(
+                "--database-bytes", type=int, help="writer's main file limit for reporting only"
+            )
         if cmd == "status":
             sub.add_argument(
                 "--warn-at",
                 type=float,
                 metavar="RATIO",
-                help="exit 3 at or above this logical budget fraction",
+                help="exit 3 at or above this fraction of the logical budget or supplied page limit",
             )
         if cmd == "maintain":
             sub.add_argument("--max-rows", type=int, default=64)
@@ -69,18 +73,28 @@ def _run(args):
                 "maintenance_passes",
             ):
                 del gauges[label]
+            if args.database_bytes is not None:
+                page_metrics(
+                    gauges,
+                    db._db.execute("PRAGMA page_size").fetchone()[0],
+                    args.database_bytes,
+                )
             if cmd == "metrics":
                 return prometheus(snapshot), 0
             health = db.health_check()
             warning = args.warn_at is not None and gauges["budget_ratio"] >= args.warn_at
+            pressure = (
+                args.warn_at is not None and gauges.get("page_limit_ratio", 0) >= args.warn_at
+            )
             return {
                 "ok": health["ok"],
                 "encrypted": health["encrypted"],
                 "schema_version": health["schema_version"],
                 "journal_mode": health["journal_mode"],
                 "budget_warning": warning,
+                "page_warning": pressure,
                 "gauges": gauges,
-            }, (1 if not health["ok"] else 3 if warning else 0)
+            }, (1 if not health["ok"] else 3 if warning or pressure else 0)
         if cmd == "backup":
             target = (
                 read_key_file(args.destination_key_file) if args.destination_key_file else None
