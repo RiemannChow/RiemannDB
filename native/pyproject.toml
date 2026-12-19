@@ -1,0 +1,12 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "riemanndb-native"
+version = "0.3.0"
+requires-python = ">=3.10"
+description = "Optional Rust vector search for RiemannDB"
+
+[tool.maturin]
+locked = true

@@ -1,0 +1,29 @@
+{
+  "version": "0.3.0",
+  "system": "Darwin",
+  "arch": "x86_64",
+  "python": "3.13.7",
+  "sqlite": "3.54.1",
+  "rows": 10000,
+  "dim": 512,
+  "queries": 20,
+  "k": 10,
+  "ef": 512,
+  "seed": 42,
+  "dataset": "uniform",
+  "db_bytes": 42237952,
+  "python_exact": {
+    "median_ms": 876.61,
+    "p95_ms": 895.684
+  },
+  "rust_exact": {
+    "median_ms": 74.901,
+    "p95_ms": 76.592
+  },
+  "build_s": 10.468,
+  "hnsw": {
+    "median_ms": 9.419,
+    "p95_ms": 10.109
+  },
+  "recall_at_k": 0.97
+}
