@@ -38,7 +38,7 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .6A11.6 11.6 0 0 0 8.33 23.2c.58.1.8-.25.8-.56v-2.2c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.09-.71.09-.71 1.17.08 1.78 1.2 1.78 1.2 1.05 1.79 2.75 1.28 3.42.98.11-.76.42-1.28.75-1.58-2.59-.29-5.32-1.29-5.32-5.78 0-1.27.46-2.33 1.2-3.14-.12-.3-.52-1.5.12-3.09 0 0 .98-.31 3.2 1.2a11 11 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.59.24 2.79.12 3.09.74.81 1.2 1.87 1.2 3.14 0 4.5-2.74 5.48-5.34 5.77.42.36.79 1.07.79 2.15v3.25c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .6Z"/></svg></a>
     <button id="menu" aria-label="Table of contents" aria-expanded="false" aria-controls="chapters"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   </div>
-  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
+  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#sync">Offline device sync</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
 </nav>
 <div id="progress"></div>
 </header>
@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.7.0</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.8.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -67,7 +67,7 @@
 </section>
 </div>
 <div class="docs wrap">
-<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
+<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#sync">Offline device sync</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
 <article>
 <section id="start">
 <div class="kicker">Guide &nbsp;/&nbsp; 01</div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-0.7.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-0.8.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -353,8 +353,28 @@ if find_spec("sqlcipher3"):
 <p>Open current-format files with <code>read_only=True</code> to disable automatic reinforcement, writes, backup and maintenance on that connection. Enforce file permissions separately. Code with the file and key can open another connection.</p>
 <p>Encrypted backups inherit the original key. Use <code>db.backup(new_path, key=new_key)</code> to make an encrypted copy of a plaintext file or rotate a copy to another key. Restore with <code>MemoryDB.restore(snapshot, destination, key=new_key)</code>. Verify the new copy before retiring the old file and key.</p>
 <p><code>forget(id)</code> deletes one record. <code>purge(id)</code> also removes dependent claims recursively, including pins. It rebuilds the text and spatial indexes and drops saved graphs and this connection’s graphs. Schedule it off the control loop because it holds the writer lock. Replay protection retains digests and timestamps. Other connections, independent records, trust settings, old backups and physical media require separate handling. Physical erasure is not guaranteed.</p>
+<h3 id="sync">Offline device sync</h3>
+<p>Choose local observations with publish(). Publish evidence before the claims that use it. Resume from sync_cursor() on the receiver. Replaying a packet has no effect. Your application transports the authenticated plaintext packets over a protected channel or encrypted media.</p>
+<pre><code class="python">from secrets import token_bytes
+from riemanndb import MemoryDB
+
+secret = token_bytes(32)
+with MemoryDB(":memory:") as rover, MemoryDB(":memory:") as dock:
+    key = rover.remember("Door", source="cam", position=(1, 0, 0))
+    rover.publish([key])
+    peer = rover.replica_id
+    while True:
+        packet = rover.export_changes(after=dock.sync_cursor(peer), secret=secret)
+        if packet is None:
+            break
+        dock.apply_changes(packet, peer=peer, secret=secret)
+    assert dock.search("Door")[0].position == (1, 0, 0)</code></pre>
+<p>Pair the replica IDs and provision a separate random 32-byte shared secret before deployment. Keep database keys separate. Only pair trusted writers. Packets use HMAC-SHA256 for authentication. Database encryption does not encrypt exports. Each database has one feed. Every authorized recipient can see all published content including media, vectors and metadata.</p>
+<p>Packets default to 64 entries. Set <code>limit</code> up to 512 and <code>max_bytes</code> up to 32 MiB. A first entry that cannot fit raises CapacityError. None means caught up. Rows and cursor commit together. After a gap or overlap, export again from the committed cursor. Check <code>SyncResult.skipped</code> for expired observations or missing evidence. Align clocks, coordinate frames and model spaces.</p>
+<p>Fact ties use observation time, confidence, replica ID and original row ID in that order. Imported sources have a replica ID prefix. Trust, pins and hits stay local. Deleting or evicting a shared row withdraws the corresponding copy and its dependent claims on the next sync. Manage disconnected copies, old packets and backups separately.</p>
+<p>Imported rows cannot be forwarded. Reverse roles to sync the other direction. One content-free marker per deleted publication consumes extra disk space. Backups preserve replica identity and cursors. Never fork a backup into concurrent writers. After rolling back to a stale snapshot, re-establish replicas and reconcile deletions.</p>
 <h3 id="recovery">Reliability and recovery</h3>
-<p>Opening a v0.1–v0.5 database upgrades it to format 5 in one transaction. Upgrading v0.1 also computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
+<p>Opening a v0.1–v0.7 database upgrades it to format 6 in one transaction. Upgrading v0.1 also computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
 <p>Pass <code>event_id</code> to enable deduplication. The default <code>source</code> is default. Identical retries return the original ID. Reusing a key with different content raises EventConflictError. Removed events raise EventGoneError within the retry window starting at ingestion. After head removal, observations with equal or earlier timestamps remain historical. Pre-upgrade deletions cannot be reconstructed.</p>
 <pre><code class="python">from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -371,7 +391,7 @@ with TemporaryDirectory() as work:
     with MemoryDB(restored) as copy:
         assert copy.check_integrity()
         assert copy.get(key).text == "Door"</code></pre>
-<p>Restore trusted formats 2 through 5 snapshots. Only the restored copy is upgraded. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
+<p>Restore trusted formats 2 through 6 snapshots. Only the restored copy is upgraded. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
 </section>
 <section id="limits">
 <div class="kicker">Guide &nbsp;/&nbsp; 07</div>

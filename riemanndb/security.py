@@ -117,16 +117,24 @@ def export(source, stage, key):
 
 def purge(db, key):
     """Remove the record and every dependent claim in the caller's transaction."""
+    return purge_many(db, [key])
+
+
+def purge_many(db, keys):
+    """Rebuild derived indexes once for a complete set of withdrawals."""
     from . import events, recovery
+
+    if not keys:
+        return 0
 
     db.execute("PRAGMA secure_delete=ON")
     db.execute("CREATE TEMP TABLE erasing (id INTEGER PRIMARY KEY)")
-    db.execute(
-        """INSERT INTO erasing
+    db.executemany(
+        """INSERT OR IGNORE INTO erasing
         WITH RECURSIVE tree(id) AS (
             VALUES (?) UNION SELECT child FROM evidence JOIN tree ON parent=tree.id
         ) SELECT id FROM tree""",
-        (key,),
+        ((key,) for key in keys),
     )
     db.execute("DELETE FROM memories WHERE id IN (SELECT id FROM erasing)")
     count = db.execute("SELECT changes()").fetchone()[0]

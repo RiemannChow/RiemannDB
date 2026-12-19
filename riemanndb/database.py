@@ -12,7 +12,17 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from . import codec, events, intelligence, recovery, retention, retrieval, schema, security
+from . import (
+    codec,
+    events,
+    intelligence,
+    recovery,
+    retention,
+    retrieval,
+    schema,
+    security,
+    sync,
+)
 from .model import Memory, Point, Policy, finite, priority, unit
 from .resources import MaintenanceWorker, ResourceLimits
 
@@ -123,6 +133,43 @@ class MemoryDB:
             self._indexes.clear()
             self._key = None
             self._db.close()
+
+    @property
+    def replica_id(self) -> str:
+        """Identity of this database lineage, preserved by backup and restore."""
+        return self._db.execute("SELECT replica FROM config").fetchone()[0]
+
+    def publish(self, keys: Iterable[int]) -> int:
+        """Share local IDs in dependency order. Return the number newly enrolled."""
+        with self._transaction() as db:
+            return sync.publish(db, keys, finite(self._clock(), "clock"))
+
+    def sync_cursor(self, peer: str) -> int:
+        """Last durably applied sequence number for this peer, initially zero."""
+        return sync.cursor(self._db, peer)
+
+    def export_changes(
+        self, *, after: int, secret: bytes, limit: int = 64, max_bytes: int = sync.MAX_PACKET
+    ) -> bytes | None:
+        """Emit an authenticated plaintext packet, or None when caught up."""
+        with self._transaction(write=False) as db:
+            return sync.export(
+                db,
+                self.replica_id,
+                finite(self._clock(), "clock"),
+                after,
+                limit,
+                secret,
+                max_bytes,
+            )
+
+    def apply_changes(self, packet: bytes, *, peer: str, secret: bytes) -> sync.SyncResult:
+        """Verify and apply a trusted peer's packet and cursor in one transaction."""
+        with self._transaction() as db:
+            result = sync.apply(self, db, packet, peer, secret)
+        if result.removed:
+            self._indexes.clear()
+        return result
 
     def start_maintenance(self, *, interval_s: float = 60, batch_size: int = 64) -> None:
         """Offload age-based transitions to a dedicated file connection."""
@@ -262,6 +309,7 @@ class MemoryDB:
                 db,
                 now,
                 (subject, attribute, value, valid_for_s, parents),
+                None,
                 value,
                 source=source,
                 confidence=confidence,
@@ -340,6 +388,7 @@ class MemoryDB:
                 db,
                 now,
                 None,
+                None,
                 text=text,
                 modality=modality,
                 payload=payload,
@@ -369,7 +418,9 @@ class MemoryDB:
         """Commit a batch with a common ingestion time or roll back every write."""
         with self._transaction() as db:
             now = self._before_write(db)
-            keys = [self._insert(db, now, None, **observation) for observation in observations]
+            keys = [
+                self._insert(db, now, None, None, **observation) for observation in observations
+            ]
             for start in range(0, len(keys), 500):
                 chunk = set(keys[start : start + 500])
                 marks = ",".join("?" for _ in chunk)
@@ -384,6 +435,7 @@ class MemoryDB:
         db,
         now,
         assertion,
+        origin,
         /,
         text: str,
         *,
@@ -479,7 +531,7 @@ class MemoryDB:
         expires = self.policy.expiry(base, now, pinned)
         if embedding:
             self._dimensions(space, len(embedding), create=True)
-        active = fact is None or events.choose_head(db, fact, observed, confidence)
+        active = fact is None or events.choose_head(db, fact, observed, confidence, origin)
         cursor = db.execute(
             """INSERT INTO memories
             (text,modality,observed,x,y,z,frame,episode,metadata,fact,active,confidence,
@@ -512,6 +564,8 @@ class MemoryDB:
             ),
         )
         key = cursor.lastrowid
+        if origin:
+            db.execute("INSERT INTO origins VALUES(?,?,?)", (key, *origin))
         db.execute("INSERT INTO words(rowid,body) VALUES(?,?)", (key, codec.tokens(text)))
         if payload:
             db.execute("INSERT INTO media(id,payload) VALUES(?,?)", (key, payload))
