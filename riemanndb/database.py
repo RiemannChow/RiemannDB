@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
+import hashlib
 import heapq
 import json
 import math
 import sqlite3
 import time
-import zlib
 from collections.abc import Callable, Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from . import codec, retention, schema
+from . import codec, events, recovery, retention, schema
 from .model import Memory, Point, Policy, finite, priority, unit
 
 
@@ -48,10 +48,15 @@ class MemoryDB:
         self._db.row_factory = sqlite3.Row
         try:
             self._db.execute("PRAGMA foreign_keys=ON")
+            self._db.execute("PRAGMA synchronous=EXTRA")
+            self._db.execute("PRAGMA fullfsync=ON")
             with self._transaction():
                 version = self._db.execute("PRAGMA user_version").fetchone()[0]
                 if version == 0:
-                    if self._db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone():
+                    if (
+                        self._db.execute("PRAGMA application_id").fetchone()[0]
+                        or self._db.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone()
+                    ):
                         raise ValueError("refusing to initialize a nonempty SQLite database")
                     for statement in schema.SCHEMA:
                         self._db.execute(statement)
@@ -59,9 +64,9 @@ class MemoryDB:
                         "INSERT INTO config(id,policy) VALUES(1,?)",
                         (json.dumps(asdict(policy or Policy())),),
                     )
-                    self._db.execute(f"PRAGMA user_version={schema.VERSION}")
-                elif version != schema.VERSION:
-                    raise ValueError(f"unsupported schema version: {version}")
+                if version in (0, 1):
+                    schema.migrate(self._db)
+                schema.verify_format(self._db)
                 saved = self._db.execute("SELECT policy FROM config").fetchone()[0]
                 self.policy = Policy(**json.loads(saved))
                 if policy is not None and self.policy != policy:
@@ -117,12 +122,17 @@ class MemoryDB:
         confidence: float = 1,
         importance: float = 0.5,
         pinned: bool = False,
+        source: str = "default",
+        event_id: str | None = None,
     ) -> int:
         """Append one observation and return its durable id.
 
         A fact names a single-valued property. The largest (observed_at,
         confidence, id) wins. Late observations are kept as history.
         """
+        _name(source, "source")
+        if event_id is not None:
+            _name(event_id, "event_id")
         _name(text, "text")
         _name(modality, "modality")
         _name(frame, "frame")
@@ -148,33 +158,50 @@ class MemoryDB:
             128 + sum(len(s.encode()) for s in strings if s) + len(payload) + len(blob or b"")
         )
         base = priority(importance, confidence, 0)
+        if observed_at is not None:
+            observed_at = finite(observed_at, "observed_at")
+        checksum = hashlib.sha256(payload).digest() if payload else None
+        event_key = fingerprint = None
+        if event_id is not None:
+            event_key = events.digest((source, event_id))
+            # An omitted timestamp stays omitted for retries, even after restart.
+            fingerprint = events.digest(
+                (
+                    text,
+                    modality,
+                    json.loads(meta),
+                    frame,
+                    xyz,
+                    fact,
+                    episode,
+                    model,
+                    observed_at,
+                    confidence,
+                    importance,
+                    pinned,
+                    checksum.hex() if checksum else None,
+                    hashlib.sha256(blob).hexdigest() if blob else None,
+                )
+            )
+            size += 64
 
         with self._transaction() as db:
             now = finite(self._clock(), "clock")
-            observed = now if observed_at is None else finite(observed_at, "observed_at")
+            retention.expire(db, self.policy, now)
+            if event_key is not None:
+                existing = events.lookup(db, event_key, fingerprint)
+                if existing is not None:
+                    return existing
+            observed = now if observed_at is None else observed_at
             expires = self.policy.expiry(base, now, pinned)
             if embedding:
                 self._dimensions(space, len(embedding), create=True)
-            active = True
-            if fact is not None:
-                head = db.execute(
-                    """SELECT id,observed,confidence FROM memories WHERE fact=? AND active=1
-                       AND (expires IS NULL OR expires>?)""",
-                    (fact, now),
-                ).fetchone()
-                active = not head or (observed, confidence) >= (
-                    head["observed"],
-                    head["confidence"],
-                )
-                if active:
-                    db.execute(
-                        "UPDATE memories SET active=0 WHERE fact=? AND active=1", (fact,)
-                    )
+            active = fact is None or events.choose_head(db, fact, observed, confidence)
             cursor = db.execute(
                 """INSERT INTO memories
                 (text,modality,observed,x,y,z,frame,episode,metadata,fact,active,confidence,
-                 importance,pinned,touched,base,expires,space,vector,size)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                 importance,pinned,touched,base,expires,space,vector,size,digest,event_key,fingerprint,received)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (
                     text,
                     modality,
@@ -194,6 +221,10 @@ class MemoryDB:
                     model,
                     blob,
                     size,
+                    checksum,
+                    event_key,
+                    fingerprint,
+                    now if event_key else None,
                 ),
             )
             key = cursor.lastrowid
@@ -335,13 +366,13 @@ class MemoryDB:
         """Load original bytes. Return b'' for text-only records, raise KeyError if gone."""
         now = finite(self._clock(), "clock")
         row = self._db.execute(
-            """SELECT payload,compressed FROM memories LEFT JOIN media USING(id)
+            """SELECT payload,compressed,digest FROM memories LEFT JOIN media USING(id)
                WHERE id=? AND (expires IS NULL OR expires>?)""",
             (key, now),
         ).fetchone()
         if row is None:
             raise KeyError(key)
-        return zlib.decompress(row[0]) if row[1] else row[0] or b""
+        return recovery.unpack_payload(*row)
 
     def forget(self, key: int) -> bool:
         """Explicit deletion also applies to pins. Never promotes an obsolete fact."""
@@ -368,3 +399,40 @@ class MemoryDB:
     def compact(self) -> None:
         """Rebuild the SQLite file to return free pages to disk. Requires temporary space."""
         self._db.execute("VACUUM")
+
+    def health_check(self) -> dict:
+        """Report SQLite quick-check and runtime settings without reading media."""
+        with self._transaction(write=False) as db:
+            check = db.execute("PRAGMA quick_check").fetchone()[0]
+            return {
+                "ok": check == "ok",
+                "quick_check": check,
+                "schema_version": db.execute("PRAGMA user_version").fetchone()[0],
+                "journal_mode": db.execute("PRAGMA journal_mode").fetchone()[0],
+                "synchronous": db.execute("PRAGMA synchronous").fetchone()[0],
+                "page_bytes": db.execute("PRAGMA page_count").fetchone()[0]
+                * db.execute("PRAGMA page_size").fetchone()[0],
+                **self.stats(),
+            }
+
+    def check_integrity(self) -> bool:
+        """Run full checks. Raise on corruption, including index or payload mismatch."""
+        with self._transaction() as db:
+            return recovery.check(db)
+
+    def rebuild_indexes(self) -> None:
+        """Recreate derived text and spatial indexes, rolling back on any error."""
+        with self._transaction() as db:
+            recovery.rebuild(db)
+
+    def backup(self, destination: str | Path) -> Path:
+        """Publish a verified snapshot without replacing an existing path."""
+        return recovery.snapshot(self._db, destination)
+
+    @staticmethod
+    def restore(backup: str | Path, destination: str | Path) -> Path:
+        """Restore into a new path, leaving both the backup and any live DB intact."""
+        with closing(
+            sqlite3.connect(Path(backup).resolve(strict=True).as_uri() + "?mode=ro", uri=True)
+        ) as source:
+            return recovery.snapshot(source, destination)

@@ -1,6 +1,11 @@
 """Schema v1. Embeddings, R-tree and FTS entries share the observation rowid."""
 
-VERSION = 1
+import hashlib
+import sqlite3
+import zlib
+
+VERSION = 2
+APPLICATION_ID = 0x52444D42
 
 SCHEMA = [
     """CREATE TABLE config (
@@ -44,3 +49,50 @@ SCHEMA = [
         UPDATE config SET used=used-old.size;
     END""",
 ]
+
+# Existing v1 files have application_id=0. Upgrade all schema changes and
+# payload digests under the constructor's single BEGIN IMMEDIATE transaction.
+UPGRADE_V2 = [
+    "ALTER TABLE memories ADD COLUMN digest BLOB",
+    "ALTER TABLE memories ADD COLUMN event_key BLOB",
+    "ALTER TABLE memories ADD COLUMN fingerprint BLOB",
+    "ALTER TABLE memories ADD COLUMN received REAL",
+    "CREATE UNIQUE INDEX by_event ON memories(event_key) WHERE event_key IS NOT NULL",
+    """CREATE TABLE retired (
+        event_key BLOB PRIMARY KEY, received REAL NOT NULL
+    ) WITHOUT ROWID""",
+    "CREATE INDEX retired_age ON retired(received)",
+    "CREATE TABLE tombstones (fact TEXT PRIMARY KEY, observed REAL NOT NULL) WITHOUT ROWID",
+    """CREATE TRIGGER retire_event AFTER DELETE ON memories
+       WHEN old.event_key IS NOT NULL BEGIN
+        INSERT INTO retired VALUES(old.event_key,old.received);
+    END""",
+    """CREATE TRIGGER retire_fact AFTER DELETE ON memories
+       WHEN old.active=1 AND old.fact IS NOT NULL BEGIN
+        INSERT OR REPLACE INTO tombstones VALUES(old.fact,old.observed);
+    END""",
+]
+
+
+def migrate(db: sqlite3.Connection) -> None:
+    required = {"config", "memories", "media", "spaces", "words", "points"}
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if not required.issubset(tables) or db.execute("PRAGMA application_id").fetchone()[0]:
+        raise ValueError("not a RiemannDB v1 file")
+    for statement in UPGRADE_V2:
+        db.execute(statement)
+    for key, data, compressed in db.execute("SELECT id,payload,compressed FROM media"):
+        raw = zlib.decompress(data) if compressed else data
+        db.execute(
+            "UPDATE memories SET digest=? WHERE id=?", (hashlib.sha256(raw).digest(), key)
+        )
+    db.execute(f"PRAGMA application_id={APPLICATION_ID}")
+    db.execute(f"PRAGMA user_version={VERSION}")
+
+
+def verify_format(db: sqlite3.Connection) -> None:
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version != VERSION:
+        raise ValueError(f"unsupported schema version: {version}")
+    if db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
+        raise ValueError("not a RiemannDB database")

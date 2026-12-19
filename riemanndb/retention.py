@@ -36,10 +36,16 @@ def _cool(db: sqlite3.Connection, key: int) -> int:
     return saved
 
 
+def expire(db: sqlite3.Connection, policy: Policy, now: float) -> int:
+    expired = db.execute("DELETE FROM memories WHERE expires<=?", (now,)).rowcount
+    db.execute("DELETE FROM retired WHERE received<=?", (now - policy.retry_window_s,))
+    return expired
+
+
 def maintain(
     db: sqlite3.Connection, policy: Policy, now: float, writing: int | None = None
 ) -> dict[str, int]:
-    expired = db.execute("DELETE FROM memories WHERE expires<=?", (now,)).rowcount
+    expired = expire(db, policy, now) if writing is None else 0
     saved = cooled = evicted = 0
     # Materialize only small batches of keys, never a batch of media blobs.
     while True:

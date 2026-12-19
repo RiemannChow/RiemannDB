@@ -1,0 +1,51 @@
+"""Idempotent event ingestion. Never store original event identifiers after deletion."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+
+
+class EventConflictError(ValueError):
+    """This event key belongs to a different observation."""
+
+
+class EventGoneError(ValueError):
+    """A retry arrived for an event that is no longer retained."""
+
+
+def digest(parts: tuple) -> bytes:
+    return hashlib.sha256(
+        json.dumps(
+            parts, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")
+        ).encode()
+    ).digest()
+
+
+def lookup(db: sqlite3.Connection, key: bytes, fingerprint: bytes) -> int | None:
+    row = db.execute("SELECT id,fingerprint FROM memories WHERE event_key=?", (key,)).fetchone()
+    if row:
+        if row[1] != fingerprint:
+            raise EventConflictError("event ID already used with different content")
+        return row[0]
+    if db.execute("SELECT 1 FROM retired WHERE event_key=?", (key,)).fetchone():
+        raise EventGoneError("event was removed")
+    return None
+
+
+def choose_head(db: sqlite3.Connection, fact: str, observed: float, confidence: float) -> bool:
+    """After removal, only a strictly later observation can re-establish a fact."""
+    marker = db.execute("SELECT observed FROM tombstones WHERE fact=?", (fact,)).fetchone()
+    if marker:
+        if observed <= marker[0]:
+            return False
+        db.execute("DELETE FROM tombstones WHERE fact=?", (fact,))
+    head = db.execute(
+        "SELECT observed,confidence FROM memories WHERE fact=? AND active=1", (fact,)
+    ).fetchone()
+    if head and (observed, confidence) < tuple(head):
+        return False
+    if head:
+        db.execute("UPDATE memories SET active=0 WHERE fact=? AND active=1", (fact,))
+    return True
