@@ -35,12 +35,15 @@ class Policy:
     half_life_s: float = 30 * DAY
     cold_after_s: float = 7 * DAY
     forget_below: float = 0.02
+    retry_window_s: float = 30 * DAY
 
     def __post_init__(self):
         if type(self.budget_bytes) is not int or self.budget_bytes <= 0:
             raise ValueError("budget_bytes must be a positive integer")
         if finite(self.half_life_s, "half_life_s") <= 0:
             raise ValueError("half_life_s must be positive")
+        if finite(self.retry_window_s, "retry_window_s") < 0:
+            raise ValueError("retry_window_s cannot be negative")
         if finite(self.cold_after_s, "cold_after_s") < 0:
             raise ValueError("cold_after_s cannot be negative")
         if not 0 <= finite(self.forget_below, "forget_below") < 0.1:

@@ -26,10 +26,10 @@ class DocsTests(unittest.TestCase):
         for lang, index, readme, expected in EDITIONS:
             page = index.read_text(encoding="utf-8")
             samples = re.findall(r'<code class="python">(.*?)</code>', page, re.DOTALL)
-            self.assertEqual(len(samples), 5)
+            self.assertEqual(len(samples), 6)
             markdown = readme.read_text(encoding="utf-8")
             samples.extend(re.findall(r"```python\n(.*?)```", markdown, re.DOTALL))
-            self.assertEqual(len(samples), 6)
+            self.assertEqual(len(samples), 7)
             for source in samples:
                 with (
                     self.subTest(language=lang, source=source),
@@ -41,6 +41,7 @@ class DocsTests(unittest.TestCase):
                             path if path == ":memory:" else Path(directory) / path, **options
                         )
 
+                    open_local.restore = MemoryDB.restore
                     with (
                         patch("riemanndb.MemoryDB", open_local),
                         redirect_stdout(StringIO()) as out,

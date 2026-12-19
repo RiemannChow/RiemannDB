@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.1.0</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.2.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-0.1.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-0.2.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -242,7 +242,27 @@ with MemoryDB("edge.db", policy=policy) as db:
 <tr><td>half_life_s</td><td>30 days</td><td>Positive half-life in seconds</td></tr>
 <tr><td>cold_after_s</td><td>7 days</td><td>Seconds until cold. Zero cools immediately.</td></tr>
 <tr><td>forget_below</td><td>0.02</td><td>Range [0, 0.1). Zero disables expiry.</td></tr>
+<tr><td>retry_window_s</td><td>30 days</td><td>Removed event retry window from ingestion</td></tr>
 </tbody></table>
+<h3 id="recovery">Reliability and recovery</h3>
+<p>First open upgrades v0.1 files in one transaction and computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
+<p>Pass <code>event_id</code> to enable deduplication. The default <code>source</code> is default. Identical retries return the original ID. Reusing a key with different content raises EventConflictError. Removed events raise EventGoneError within the retry window starting at ingestion. After head removal, observations with equal or earlier timestamps remain historical. Pre-upgrade deletions cannot be reconstructed.</p>
+<pre><code class="python">from pathlib import Path
+from tempfile import TemporaryDirectory
+from riemanndb import MemoryDB
+
+with TemporaryDirectory() as work:
+    root = Path(work)
+    with MemoryDB(root / "robot.db") as db:
+        event = dict(source="cam-1", event_id="frame-42")
+        key = db.remember("Door", **event)
+        assert db.remember("Door", **event) == key
+        snapshot = db.backup(root / "snapshot.db")
+    restored = MemoryDB.restore(snapshot, root / "copy.db")
+    with MemoryDB(restored) as copy:
+        assert copy.check_integrity()
+        assert copy.get(key).text == "Door"</code></pre>
+<p>Use trusted format-v2 snapshots. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
 </section>
 <section id="limits">
 <div class="kicker">Guide &nbsp;/&nbsp; 07</div>

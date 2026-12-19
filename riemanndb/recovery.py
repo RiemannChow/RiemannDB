@@ -1,0 +1,130 @@
+"""Consistency checks and non-overwriting snapshot publication."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import sqlite3
+import tempfile
+import zlib
+from contextlib import closing
+from pathlib import Path
+
+from . import codec, schema
+from .model import Policy
+
+
+class IntegrityError(sqlite3.DatabaseError):
+    """A RiemannDB invariant failed. Preserve the original before attempting repair."""
+
+
+def unpack_payload(data: bytes | None, compressed: bool, digest: bytes | None) -> bytes:
+    if data is None and digest is None:
+        return b""
+    if data is None or digest is None:
+        raise IntegrityError("payload or digest missing")
+    try:
+        content = zlib.decompress(data) if compressed else data
+    except zlib.error as exc:
+        raise IntegrityError("invalid compressed payload") from exc
+    if hashlib.sha256(content).digest() != digest:
+        raise IntegrityError("payload checksum mismatch")
+    return content
+
+
+def check(db: sqlite3.Connection) -> bool:
+    """Run inside a write transaction for the FTS5 integrity-check command."""
+    schema.verify_format(db)
+    if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+        raise IntegrityError("SQLite integrity check failed")
+    if db.execute("PRAGMA foreign_key_check").fetchone():
+        raise IntegrityError("foreign key violation")
+    config = db.execute("SELECT policy,used FROM config WHERE id=1").fetchone()
+    if config is None:
+        raise IntegrityError("missing database configuration")
+    policy = Policy(**json.loads(config[0]))
+    if (
+        config[1] != db.execute("SELECT coalesce(sum(size),0) FROM memories").fetchone()[0]
+        or config[1] > policy.budget_bytes
+    ):
+        raise IntegrityError("inconsistent storage accounting")
+    if db.execute("""SELECT 1 FROM memories m LEFT JOIN spaces s ON s.name=m.space
+        WHERE (m.space IS NULL) != (m.vector IS NULL)
+        OR length(m.vector) != s.dimensions * CASE WHEN m.cold THEN 1 ELSE 4 END
+        OR (m.event_key IS NULL) != (m.fingerprint IS NULL)
+        OR (m.event_key IS NULL) != (m.received IS NULL)
+        OR m.event_key IN (SELECT event_key FROM retired)
+        OR (m.active AND m.fact IN (SELECT fact FROM tombstones)) LIMIT 1""").fetchone():
+        raise IntegrityError("invalid vector, event or fact state")
+    for key, data, compressed, digest in db.execute(
+        """SELECT id,payload,compressed,digest FROM memories LEFT JOIN media USING(id)
+           WHERE payload IS NOT NULL OR digest IS NOT NULL"""
+    ):
+        try:
+            unpack_payload(data, compressed, digest)
+        except IntegrityError as exc:
+            raise IntegrityError(f"damaged media on memory {key}") from exc
+
+    db.execute("INSERT INTO words(words) VALUES('integrity-check')")
+    if db.execute("SELECT rtreecheck('points')").fetchone()[0] != "ok":
+        raise IntegrityError("spatial index is damaged")
+    if (
+        db.execute("""SELECT 1 FROM memories m LEFT JOIN points p ON p.id=m.id
+        WHERE (m.x IS NULL) != (p.id IS NULL) OR m.x NOT BETWEEN p.x0 AND p.x1
+        OR m.y NOT BETWEEN p.y0 AND p.y1 OR m.z NOT BETWEEN p.z0 AND p.z1 LIMIT 1""").fetchone()
+    ):
+        raise IntegrityError("spatial index is inconsistent")
+    for key, text, body in db.execute(
+        "SELECT m.id,m.text,w.body FROM memories m LEFT JOIN words w ON w.rowid=m.id"
+    ):
+        if codec.tokens(text) != body:
+            raise IntegrityError(f"text index mismatch on memory {key}")
+    if db.execute("""SELECT 1 FROM words WHERE rowid NOT IN (SELECT id FROM memories)
+        UNION ALL SELECT 1 FROM points WHERE id NOT IN (SELECT id FROM memories) LIMIT 1""").fetchone():
+        raise IntegrityError("orphan index entries")
+    return True
+
+
+def rebuild(db: sqlite3.Connection) -> None:
+    """Recreate both virtual tables from authoritative rows, then verify."""
+    db.execute("DROP TABLE IF EXISTS words")
+    db.execute("DROP TABLE IF EXISTS points")
+    for sql in schema.SCHEMA:
+        if sql.startswith("CREATE VIRTUAL TABLE"):
+            db.execute(sql)
+    db.executemany(
+        "INSERT INTO words(rowid,body) VALUES(?,?)",
+        ((key, codec.tokens(text)) for key, text in db.execute("SELECT id,text FROM memories")),
+    )
+    db.execute("INSERT INTO points SELECT id,x,x,y,y,z,z FROM memories WHERE x IS NOT NULL")
+    check(db)
+
+
+def snapshot(source: sqlite3.Connection, destination: str | Path) -> Path:
+    """Copy into a private sibling, validate it, then atomically publish a new name."""
+    target = Path(destination).absolute()
+    if target.exists():
+        raise FileExistsError(target)
+    if source.in_transaction:
+        raise RuntimeError("cannot copy during an open transaction")
+    schema.verify_format(source)
+    with tempfile.TemporaryDirectory(prefix=".riemanndb-", dir=target.parent) as tmp:
+        stage = Path(tmp) / "snapshot"
+        with closing(sqlite3.connect(stage)) as copy:
+            source.backup(copy, pages=128)
+            copy.execute("PRAGMA journal_mode=DELETE")
+            with copy:
+                check(copy)
+        stage.chmod(0o600)
+        with stage.open("rb") as f:
+            os.fsync(f.fileno())
+        # link() fails atomically if another caller already created the destination.
+        os.link(stage, target)
+        if hasattr(os, "O_DIRECTORY"):
+            directory = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+    return target

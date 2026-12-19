@@ -1,0 +1,32 @@
+name: Tests
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -W error -m unittest discover -v
+      - name: Smoke test the installed wheel in isolation
+        run: |
+          python -m pip wheel --no-deps . -w dist
+          python -m pip install --no-index dist/*.whl
+          python -I examples/home_robot.py
+          python -I examples/home_robot.py --lang zh

@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.1.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.2.0-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -39,7 +39,7 @@ with MemoryDB("robot.db") as db:
 
 示例使用模拟时间和向量。实际部署时，传入 Unix 秒、同一地图坐标系下的位置，以及本地编码器输出的向量。按模型与版本区分 `space`。RiemannDB 不生成描述或向量，也不会上传数据。
 
-## v0.1.0 的六项能力
+## v0.2.0 的六项能力
 
 | 能力 | 行为 |
 | --- | --- |
@@ -51,6 +51,14 @@ with MemoryDB("robot.db") as db:
 | 长期压缩 | 冷数据的附件按收益做 zlib 无损压缩，向量从 float32 有损量化成 int8。预算紧张时先压缩，再淘汰历史和低强度记录。 |
 
 ![设备应用、Python API、写入和检索路径、记忆维护与 SQLite](docs/zh/architecture.svg)
+
+## 可靠性与恢复
+
+第一次打开 v0.1 文件时会在事务内单向升级，并读取已有附件建立校验值。升级前请关闭数据库并另存原文件。SQLite 会在重开时恢复未完成的日志，设备的文件系统和存储介质须正确执行刷盘请求。
+
+写入时传入 `source` 和 `event_id`，相同内容的重试会返回原 ID，内容不同则抛出 `EventConflictError`。事件被删除后，从首次入库起算的重试保护期内（默认 30 天）会抛出 `EventGoneError`。删除当前事实后，只有严格更新的观测才能再次成为当前值。
+
+使用 `db.health_check()` 查看状态，`db.check_integrity()` 做深度检查。用 `db.backup("snapshot.db")` 和 `MemoryDB.restore("snapshot.db", "restored.db")` 备份与恢复。两者在发布到新路径前都会验证快照，需要文件系统支持硬链接。用 `db.rebuild_indexes()` 修复全文与空间索引。原始数据损坏时应从独立、已校验的备份恢复。[恢复指南](https://riemannchow.github.io/RiemannDB/zh/#recovery)
 
 ## 容量和运行边界
 
