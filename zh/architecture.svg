@@ -31,7 +31,7 @@
 <text x="184" y="337">写入与版本管理</text><text x="480" y="337">检索与排序</text><text x="776" y="337">记忆维护</text>
 </g>
 <g fill="#51594e" font-size="16">
-<text x="184" y="366">校验 · 事实冲突 · 事件关联</text><text x="480" y="366">条件求交 · 距离 · 余弦</text><text x="776" y="366">强化 · 量化 · 过期淘汰</text>
+<text x="184" y="366">校验 · 事实冲突 · 事件关联</text><text x="480" y="366">条件求交 · 余弦 · HNSW</text><text x="776" y="366">强化 · 量化 · 过期淘汰</text>
 </g>
 <rect x="50" y="191" width="860" height="62" rx="7" fill="#b23a0d"/>
 <text x="480" y="229" font-family="monospace" font-size="19" fill="#fff">Python API   /   remember()   search()   read_payload()   maintain()</text>

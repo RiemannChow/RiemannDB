@@ -31,7 +31,7 @@
 <text x="184" y="337">Write &amp; version</text><text x="480" y="337">Retrieve &amp; rank</text><text x="776" y="337">Retention</text>
 </g>
 <g fill="#51594e" font-size="16">
-<text x="184" y="366">Validation · fact conflicts</text><text x="480" y="366">Filters · distance · cosine</text><text x="776" y="366">Reinforce · compress · evict</text>
+<text x="184" y="366">Validation · fact conflicts</text><text x="480" y="366">Filters · cosine · HNSW</text><text x="776" y="366">Reinforce · compress · evict</text>
 </g>
 <rect x="50" y="191" width="860" height="62" rx="7" fill="#b23a0d"/>
 <text x="480" y="229" font-family="monospace" font-size="19" fill="#fff">Python API   /   remember()   search()   read_payload()   maintain()</text>
