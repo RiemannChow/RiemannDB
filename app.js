@@ -244,3 +244,26 @@ document.addEventListener("keydown",e=>{
     options[(i+(e.key==="ArrowDown"?1:-1)+options.length)%options.length].focus();
   }
 });
+
+// Same-time, independent observations. The public SDK example starts at these weights.
+function renderVerdict() {
+  const scores = ["cam", "mic"].map((id, i) => {
+    const trust = Number($("#"+id+"Trust").value) / 100;
+    const score = [0.90, 0.85][i] * trust;
+    $("#"+id+"Weight").value = trust.toFixed(2);
+    $("#"+id+"Score").value = score.toFixed(3);
+    $("#"+id+"Bar").style.width = (score * 100) + "%";
+    return score;
+  });
+  const [camera, voice] = scores;
+  const top = Math.max(camera, voice);
+  const state = top < 0.6 ? "unknown" :
+    top <= Math.min(camera, voice) + 0.1 ? "conflict" : "probable";
+  $("#decision").textContent = state;
+  $("#decision").dataset.state = state;
+  $("#chosen").textContent = state === "unknown" ? t("Insufficient evidence", "证据不足，位置未知") :
+    state === "conflict" ? t("Ask for another observation", "结论冲突，需要更多证据") :
+    camera > voice ? t("Probably on the table", "最可能在茶几") : t("Probably in the drawer", "最可能在抽屉");
+}
+all(".verdict input").forEach(slider => slider.addEventListener("input", renderVerdict));
+renderVerdict();
