@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.0.1",
   "format": 7,
   "passed": [
     "0.1.0/plain",
@@ -14,6 +14,8 @@
     "0.8.0/plain",
     "0.8.0/encrypted",
     "0.9.0/plain",
-    "0.9.0/encrypted"
+    "0.9.0/encrypted",
+    "1.0.0/plain",
+    "1.0.0/encrypted"
   ]
 }

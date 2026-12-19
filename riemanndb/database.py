@@ -65,6 +65,7 @@ class MemoryDB:
         self._indexes: dict[str, retrieval.Index] = {}
         self._worker: MaintenanceWorker | None = None
         self.limits = limits or ResourceLimits()
+        self._retry_cursor = b""
         self._clock = clock
         self._key = key
         self._read_only = read_only
@@ -91,6 +92,9 @@ class MemoryDB:
                 if not read_only and (version == 0 or auto_migrate):
                     schema.migrate(self._db)
                 schema.verify_format(self._db)
+                if not read_only:
+                    retention.compact_guards(self._db, self.limits.database_bytes is not None)
+                    schema.install_withdrawals(self._db)
                 saved = self._db.execute("SELECT policy FROM config").fetchone()[0]
                 self.policy = Policy(**json.loads(saved))
                 if policy is not None and self.policy != policy:
@@ -121,8 +125,19 @@ class MemoryDB:
         try:
             yield db
             db.commit()
-        except BaseException:
+        except BaseException as exc:
             db.rollback()
+            if (
+                write
+                and self.limits.database_bytes is not None
+                and (
+                    getattr(exc, "sqlite_errorcode", None) == 13
+                    or str(exc) == "database or disk is full"
+                )
+            ):
+                raise retention.StorageFull(
+                    "database or disk is full; check page headroom and free space"
+                ) from exc
             raise
 
     def __enter__(self):
@@ -205,7 +220,9 @@ class MemoryDB:
         """Take a content-free snapshot. Counters cover this connection's lifetime."""
         with self._transaction(write=False) as db:
             stats = self.stats()
-            values = telemetry.gauges(db, finite(self._clock(), "clock"))
+            values = telemetry.gauges(
+                db, finite(self._clock(), "clock"), self.limits.database_bytes
+            )
             values.update({k: stats[k] for k in ("records", "used_bytes", "budget_bytes")})
             values["budget_ratio"] = stats["used_bytes"] / stats["budget_bytes"]
             values["index_reserved_bytes"] = sum(i.reserved for i in self._indexes.values())
@@ -449,7 +466,9 @@ class MemoryDB:
         if self._worker:
             self._worker.check()
         now = finite(self._clock(), "clock")
-        retention.expire(db, self.policy, now)
+        self._retry_cursor = retention.before_write(
+            db, self.policy, now, self.limits.database_bytes is not None, self._retry_cursor
+        )
         return now
 
     @telemetry.measured
@@ -563,7 +582,9 @@ class MemoryDB:
             size += 64
 
         if event_key is not None:
-            existing = events.lookup(db, event_key, fingerprint)
+            existing = events.lookup(
+                db, event_key, fingerprint, now - self.policy.retry_window_s
+            )
             if existing is not None:
                 return existing
         observed = now if observed_at is None else observed_at

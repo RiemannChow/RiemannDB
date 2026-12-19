@@ -23,14 +23,17 @@ def digest(parts: tuple) -> bytes:
     ).digest()
 
 
-def lookup(db: sqlite3.Connection, key: bytes, fingerprint: bytes) -> int | None:
+def lookup(db: sqlite3.Connection, key: bytes, fingerprint: bytes, cutoff: float) -> int | None:
     row = db.execute("SELECT id,fingerprint FROM memories WHERE event_key=?", (key,)).fetchone()
     if row:
         if row[1] != fingerprint:
             raise EventConflictError("event ID already used with different content")
         return row[0]
-    if db.execute("SELECT 1 FROM retired WHERE event_key=?", (key,)).fetchone():
-        raise EventGoneError("event was removed")
+    guard = db.execute("SELECT received FROM retired WHERE event_key=?", (key,)).fetchone()
+    if guard:
+        if guard[0] > cutoff:
+            raise EventGoneError("event was removed")
+        db.execute("DELETE FROM retired WHERE event_key=?", (key,))
     return None
 
 

@@ -104,6 +104,15 @@ class AdminTests(unittest.TestCase):
             self.assertEqual(db.metrics()["operations"], {})
             self.assertEqual(db.get(1).hits, 0)
 
+    def test_main_file_pressure_is_separate_from_logical_budget(self):
+        before = self.file.read_bytes()
+        args = (self.file, "--database-bytes", str(len(before)))
+        status = self.run_cli("status", *args, "--warn-at", "0.75", code=3)
+        self.assertTrue(status["page_warning"])
+        self.assertFalse(status["budget_warning"])
+        self.assertIn("riemanndb_page_headroom_bytes", self.run_cli("metrics", *args))
+        self.assertEqual(self.file.read_bytes(), before)
+
     def test_inspection_never_initializes_files(self):
         missing = self.root / "missing"
         for cmd in ("check", "metrics", "maintain", "status"):

@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import sqlite3
+import struct
 import tempfile
 import zlib
 from contextlib import closing
@@ -74,6 +76,20 @@ def check(db: sqlite3.Connection) -> bool:
         WHERE (m.id IS NULL AND o.removed=0) OR o.local_id IN (SELECT local_id FROM origins)
         LIMIT 1""").fetchone():
         raise IntegrityError("invalid replica or publication state")
+    for key, blob, cold, dimensions in db.execute(
+        """SELECT m.id,m.vector,m.cold,s.dimensions FROM memories m
+           JOIN spaces s ON s.name=m.space"""
+    ):
+        if (
+            type(dimensions) is not int
+            or not 1 <= dimensions <= 16384
+            or not isinstance(blob, bytes)
+        ):
+            raise IntegrityError(f"invalid vector encoding on memory {key}")
+        values = struct.unpack(f"{dimensions}b" if cold else f"<{dimensions}f", blob)
+        norm = math.hypot(*values)
+        if not norm or not math.isfinite(norm):
+            raise IntegrityError(f"invalid vector norm on memory {key}")
     for key, data, compressed, digest in db.execute(
         """SELECT id,payload,compressed,digest FROM memories LEFT JOIN media USING(id)
            WHERE payload IS NOT NULL OR digest IS NOT NULL"""

@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.0.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.0.1-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -41,6 +41,12 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 
 ## 1.0 upgrade and acceptance
 
+**Patch 1.0.1**
+
+Upgrade both peers to 1.0.1. Changes apply in publication order, including equal-time replacements. An expired replacement invalidates the previous vote from the same source. When a local copy expires or is evicted, surviving claims retain the peer and record IDs needed for a later withdrawal. Review older replicas against a trusted source if 1.0.0 already discarded the mapping or acknowledged a missed update. Upgrading cannot reconstruct that history.
+
+The first writable open adds withdrawal tracking to format 7. The ROS 2 recorder only attaches committed poses. If a pose is rejected and no valid earlier pose exists, the frame remains unlocated. Deep checks, backup, restore and upgrade reject zero-length or non-finite embedding norms, including all-zero quantized vectors.
+
 The 1.x Python API preserves public calling conventions, defaults and result fields. Stop writers, upgrade to a verified copy and check application queries before switching paths. Keep the original for rollback before cutover. Later writes do not flow back to the old file. [Upgrade guide](https://riemannchow.github.io/RiemannDB/#acceptance)
 
 ```bash
@@ -51,7 +57,7 @@ riemanndb-acceptance --directory . --cycles 100
 
 ## How it works
 
-| Capability | Behavior in v1.0.0 |
+| Capability | Behavior in v1.0.1 |
 | --- | --- |
 | Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
 | Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |
@@ -124,7 +130,7 @@ Choose current local observations with publish(). Publish evidence before the cl
 Call db.metrics() on the working connection for cumulative latency histograms, error counts and current storage usage. db.prometheus() returns text for your collector. Metrics omit observation contents and source names. No listener starts. [Operations guide](https://riemannchow.github.io/RiemannDB/#operations)
 
 ```bash
-riemanndb-admin status robot.db --warn-at 0.85
+riemanndb-admin status robot.db --database-bytes 536870912 --warn-at 0.85
 riemanndb-admin metrics robot.db
 riemanndb-admin backup robot.db snapshot.db
 riemanndb-admin restore snapshot.db restored.db
@@ -132,6 +138,8 @@ riemanndb-admin check restored.db
 ```
 
 ## Device resources
+
+Watch `retired_events` and `page_headroom_bytes`. Headroom includes reusable pages. Check filesystem space separately. At 75% page use with a configured cap, the writer can drop the secondary retry index and sweep digests in batches. The default 30-day retry window still applies. If a write reaches the limit, catch `CapacityError`, pause ingestion and run maintenance to reclaim expired entries. Increase the limit if live data and retry guards still need more room.
 
 Use `ResourceLimits` to set a main file page cap, SQLite cache target and HNSW reservation budget per connection. Optional warm and archive stages compress media without changing its contents. Commit observations together with `remember_many()`. On a file database, call `start_maintenance(interval_s=60, batch_size=64)` to schedule work and `resource_usage()` to inspect tiers and budgets. [Resource guide](https://riemannchow.github.io/RiemannDB/#resources)
 

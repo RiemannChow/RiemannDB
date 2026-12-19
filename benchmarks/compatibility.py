@@ -1,4 +1,4 @@
-"""Build the nine historical Python wheels from pinned Git trees and test upgrades."""
+"""Build historical Python wheels from pinned Git trees and test upgrades."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ TREES = (
     "b326471c80c830ca1c7219f4ed01a205ed76ba81",
     "ecc5b951ac516b3d56f333c22f278e5441ebccc2",
     "e5b7b8f2b93c1e2cd1ad511ee2f7a2609742bd52",
+    "9cbf39b034720879bd72bb70c759ad8d17ebc731",
 )
 
 WRITE = """
@@ -32,20 +33,20 @@ import sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from riemanndb import MemoryDB, __version__
-minor = int(sys.argv[2])
-assert __version__ == f"0.{minor}.0"
+assert __version__ == sys.argv[2]
+release = tuple(map(int, __version__.split(".")))
 options = {"clock":lambda:100}
 if sys.argv[3] == "encrypted":
     options["key"] = Path("key").read_bytes()
 with MemoryDB("previous.db", **options) as db:
     db.remember("old",fact="cup.place",observed_at=80)
-    event = {"source":"cam","event_id":"42"} if minor>=2 else {}
+    event = {"source":"cam","event_id":"42"} if release >= (0,2) else {}
     key = db.remember("cup 茶杯",fact="cup.place",observed_at=90,position=(1,2,3),
                       vector=[1,2],payload=b"jpeg"*300,**event)
     assert key == 2
-    if minor >= 5:
+    if release >= (0, 5):
         db.claim("cup","place","shelf",source="vision",confidence=1,evidence=[key])
-    if minor >= 8:
+    if release >= (0, 8):
         db.publish([key,3])
         Path("sender").write_text(db.replica_id)
         old = db.remember("old desk", fact="test.location", observed_at=91)
@@ -90,7 +91,8 @@ def build(root, revision):
     return next(root.glob("riemanndb-*.whl"))
 
 
-def exercise(wheel, root, minor, encrypted):
+def exercise(wheel, root, version, encrypted):
+    release = tuple(map(int, version.split(".")))
     mode = "encrypted" if encrypted else "plain"
     work = root / mode
     work.mkdir()
@@ -98,7 +100,7 @@ def exercise(wheel, root, minor, encrypted):
     if key:
         (work / "key").write_bytes(key)
     subprocess.run(
-        [sys.executable, "-I", "-Werror", "-c", WRITE, str(wheel), str(minor), mode],
+        [sys.executable, "-I", "-Werror", "-c", WRITE, str(wheel), version, mode],
         cwd=work,
         check=True,
         timeout=60,
@@ -116,7 +118,7 @@ def exercise(wheel, root, minor, encrypted):
         assert [m.id for m in db.search("茶杯", vector=[1, 2], near=(1, 2, 3), radius=0)] == [2]
         assert [m.id for m in db.search(fact="cup.place")] == [2]
         assert len(db.search(fact="cup.place", history=True)) == 2
-        if minor >= 2:
+        if release >= (0, 2):
             assert (
                 db.remember(
                     "cup 茶杯",
@@ -130,10 +132,10 @@ def exercise(wheel, root, minor, encrypted):
                 )
                 == 2
             )
-        if minor >= 5:
+        if release >= (0, 5):
             assert db.recall("cup", "place").value == "shelf"
             assert db.trace(3)[-1].parents == (2,)
-        if minor >= 8:
+        if release >= (0, 8):
             assert db.replica_id == (work / "sender").read_text()
             secret = secrets.token_bytes(32)
             with MemoryDB(":memory:", clock=lambda: 100) as peer:
@@ -147,7 +149,7 @@ def exercise(wheel, root, minor, encrypted):
     restored = MemoryDB.restore(snapshot, work / "restored.db", key=key)
     with MemoryDB(restored, key=key, clock=lambda: 100) as db:
         assert db.check_integrity() and db.read_payload(2) == b"jpeg" * 300
-    return f"0.{minor}.0/{mode}"
+    return f"{version}/{mode}"
 
 
 def main():
@@ -160,12 +162,13 @@ def main():
         parser.error("assertions must be enabled")
     results = []
     with tempfile.TemporaryDirectory() as tmp:
-        for minor, revision in enumerate(TREES, start=1):
-            root = Path(tmp) / str(minor)
+        versions = [f"0.{i}.0" for i in range(1, 10)] + ["1.0.0"]
+        for version, revision in zip(versions, TREES, strict=True):
+            root = Path(tmp) / version
             wheel = build(root, revision)
-            results.append(exercise(wheel, root, minor, False))
-            if minor >= 6 and args.encrypted:
-                results.append(exercise(wheel, root, minor, True))
+            results.append(exercise(wheel, root, version, False))
+            if tuple(map(int, version.split("."))) >= (0, 6) and args.encrypted:
+                results.append(exercise(wheel, root, version, True))
     print(
         json.dumps(
             {"version": __version__, "format": FORMAT_VERSION, "passed": results}, indent=2

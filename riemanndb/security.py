@@ -117,13 +117,14 @@ def export(source, stage, key):
 
 def purge(db, key):
     """Remove the record and every dependent claim in the caller's transaction."""
-    return purge_many(db, [key])
+    count = erase(db, [key])
+    if count:
+        finish_purge(db)
+    return count
 
 
-def purge_many(db, keys):
-    """Rebuild derived indexes once for a complete set of withdrawals."""
-    from . import events, recovery
-
+def erase(db, keys):
+    """Erase a set of roots and descendants. The caller must finish the purge."""
     if not keys:
         return 0
 
@@ -139,30 +140,35 @@ def purge_many(db, keys):
     db.execute("DELETE FROM memories WHERE id IN (SELECT id FROM erasing)")
     count = db.execute("SELECT changes()").fetchone()[0]
     db.execute("DROP TABLE erasing")
-    if count:
-        # Replace unused plaintext watermarks without letting late events become current.
-        for fact, observed in db.execute("""SELECT fact,observed FROM tombstones t
-                WHERE NOT EXISTS (SELECT 1 FROM memories m WHERE m.fact=t.fact)""").fetchall():
-            db.execute(
-                "INSERT INTO redactions VALUES(?,?)", (events.digest(("fact", fact)), observed)
-            )
-            db.execute("DELETE FROM tombstones WHERE fact=?", (fact,))
-        for (
-            subject,
-            attr,
-            source,
-            observed,
-        ) in db.execute("""SELECT subject,attribute,source,observed
-                FROM claim_heads h WHERE head IS NULL AND NOT EXISTS (
-                  SELECT 1 FROM claims c JOIN memories m ON m.id=c.id
-                  WHERE c.subject=h.subject AND c.attribute=h.attribute AND m.source=h.source)""").fetchall():
-            marker = events.digest(("claim", subject, attr, source))
-            db.execute("INSERT INTO redactions VALUES(?,?)", (marker, observed))
-            db.execute(
-                "DELETE FROM claim_heads WHERE subject=? AND attribute=? AND source=?",
-                (subject, attr, source),
-            )
-        db.execute("DELETE FROM graph_cache")
-        # FTS5 shadow tables can retain deleted terms even with secure_delete.
-        recovery.rebuild(db)
     return count
+
+
+def finish_purge(db):
+    """Redact unused watermarks and rebuild derived indexes once per transaction."""
+    from . import events, recovery
+
+    # Replace unused plaintext watermarks without letting late events become current.
+    for fact, observed in db.execute("""SELECT fact,observed FROM tombstones t
+            WHERE NOT EXISTS (SELECT 1 FROM memories m WHERE m.fact=t.fact)""").fetchall():
+        db.execute(
+            "INSERT INTO redactions VALUES(?,?)", (events.digest(("fact", fact)), observed)
+        )
+        db.execute("DELETE FROM tombstones WHERE fact=?", (fact,))
+    for (
+        subject,
+        attr,
+        source,
+        observed,
+    ) in db.execute("""SELECT subject,attribute,source,observed
+            FROM claim_heads h WHERE head IS NULL AND NOT EXISTS (
+              SELECT 1 FROM claims c JOIN memories m ON m.id=c.id
+              WHERE c.subject=h.subject AND c.attribute=h.attribute AND m.source=h.source)""").fetchall():
+        marker = events.digest(("claim", subject, attr, source))
+        db.execute("INSERT INTO redactions VALUES(?,?)", (marker, observed))
+        db.execute(
+            "DELETE FROM claim_heads WHERE subject=? AND attribute=? AND source=?",
+            (subject, attr, source),
+        )
+    db.execute("DELETE FROM graph_cache")
+    # FTS5 shadow tables can retain deleted terms even with secure_delete.
+    recovery.rebuild(db)

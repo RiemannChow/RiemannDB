@@ -52,7 +52,19 @@ def measured(operation):
     return record
 
 
-def gauges(db, now):
+def page_metrics(values, page, budget):
+    limit = min(budget // page, 4294967294) * page
+    if limit < page:
+        raise ValueError("database_bytes must allow at least one page")
+    occupied = values["page_bytes"] - values["freelist_bytes"]
+    values.update(
+        page_limit_bytes=limit,
+        page_headroom_bytes=max(0, limit - occupied),
+        page_limit_ratio=occupied / limit,
+    )
+
+
+def gauges(db, now, budget=None):
     page = int(db.execute("PRAGMA page_size").fetchone()[0])
     values = {
         "page_bytes": page * db.execute("PRAGMA page_count").fetchone()[0],
@@ -60,6 +72,7 @@ def gauges(db, now):
         "expired_records": db.execute(
             "SELECT count(*) FROM memories WHERE expires<=?", (now,)
         ).fetchone()[0],
+        "retired_events": db.execute("SELECT count(*) FROM retired").fetchone()[0],
         "sync_peers": db.execute("SELECT count(*) FROM sync_progress").fetchone()[0],
         "published_records": db.execute(
             "SELECT count(*) FROM outbox WHERE removed=0"
@@ -69,6 +82,8 @@ def gauges(db, now):
         ).fetchone()[0],
         "imported_records": db.execute("SELECT count(*) FROM origins").fetchone()[0],
     }
+    if budget is not None:
+        page_metrics(values, page, budget)
     tiers = dict.fromkeys(TIERS, 0)
     for stage, count in db.execute("SELECT stage,count(*) FROM memories GROUP BY stage"):
         tiers[TIERS[stage]] = count

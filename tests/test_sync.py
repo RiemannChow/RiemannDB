@@ -28,6 +28,147 @@ class SyncTests(unittest.TestCase):
     def apply(self, data):
         return self.b.apply_changes(data, peer=self.sender, secret=self.secret)
 
+    def test_withdrawal_after_expiry_and_broken_evidence_chain(self):
+        raw = self.a.remember("frame", modality="image")
+        self.a.publish([raw])
+        self.b = self.open("short", policy=Policy(half_life_s=1))
+        self.apply(self.packet())
+
+        def derive(parent, value):
+            return self.b.claim(
+                "parcel",
+                value,
+                value,
+                source="reader",
+                confidence=1,
+                pinned=True,
+                evidence=[parent],
+            )
+
+        direct = derive(1, "address")
+        first = derive(1, "first")
+        second = derive(1, "second")
+        left = derive(first, "left")
+        right = derive(second, "right")
+        self.b.forget(first)
+        self.now += 15
+        self.assertEqual(self.b.maintain()["expired"], 1)
+        self.b.forget(second)
+        self.b.close()
+        self.b = self.open("short")
+        other = self.open("other")
+        other.publish([other.remember("unrelated")])
+        self.b.apply_changes(
+            other.export_changes(after=0, secret=self.secret),
+            peer=other.replica_id,
+            secret=self.secret,
+        )
+        self.a.purge(raw)
+        packet = self.packet(1)
+        self.assertEqual(self.apply(packet), SyncResult(2, removed=3))
+        self.assertEqual(self.apply(packet), SyncResult(2))
+        for key in (direct, left, right):
+            self.assertIsNone(self.b.get(key))
+        self.assertEqual(self.b.recall("parcel", "address").status, "unknown")
+        self.assertFalse(self.b.search("address", history=True, reinforce=False))
+        self.assertEqual([m.text for m in self.b.search(history=True)], ["unrelated"])
+        self.assertTrue(self.b.check_integrity())
+
+    def test_withdrawal_after_receiver_eviction_rolls_back_with_cursor(self):
+        self.a.publish([self.a.remember("frame", importance=0)])
+        self.b = self.open("limited", policy=Policy(budget_bytes=810))
+        self.apply(self.packet())
+        child = self.b.claim(
+            "parcel",
+            "address",
+            "address",
+            source="reader",
+            confidence=1,
+            pinned=True,
+            evidence=[1],
+        )
+        self.b.remember("keep" * 90, pinned=True, vector=[1])
+        self.assertIsNone(self.b.get(1))
+        self.a.purge(1)
+        self.a.publish([self.a.remember("bad dimensions", vector=[1, 2])])
+        with self.assertRaisesRegex(ValueError, "dimensions"):
+            self.apply(self.packet(1))
+        self.assertEqual(self.b.sync_cursor(self.sender), 1)
+        self.assertIsNotNone(self.b.get(child))
+        self.assertEqual(self.apply(self.packet(1, limit=1)), SyncResult(2, removed=1))
+        self.assertIsNone(self.b.get(child))
+        self.assertTrue(self.b.check_integrity())
+
+    def test_missing_evidence_invalidates_only_its_own_source(self):
+        old = self.a.claim("cup", "place", "desk", source="cam", confidence=1)
+        reference = self.a.claim("cup", "place", "tray", source="other", confidence=1)
+        self.a.publish([old, reference])
+        self.apply(self.packet())
+        self.now += 1
+        frame = self.a.remember("photo")
+        replacement = self.a.claim(
+            "cup", "place", "shelf", source="cam", confidence=1, evidence=[frame]
+        )
+        self.a.publish([frame, replacement])
+        self.a.forget(frame)
+        self.apply(self.packet(2))
+        self.assertEqual(self.b.recall("cup", "place").value, "tray")
+        self.assertTrue(self.b.check_integrity())
+
+    def test_replacement_before_withdrawal_is_packet_independent(self):
+        split = self.open("split")
+        old = self.a.remember("desk", fact="cup.place", observed_at=10, confidence=0.6)
+        self.a.publish([old])
+        first = self.packet()
+        self.apply(first)
+        split.apply_changes(first, peer=self.sender, secret=self.secret)
+        new = self.a.remember("shelf", fact="cup.place", observed_at=10, confidence=0.9)
+        self.a.publish([new])
+        self.a.forget(old)
+        result = self.apply(self.packet(1))
+        for cursor in (1, 2):
+            partial = split.apply_changes(
+                self.packet(cursor, limit=1), peer=self.sender, secret=self.secret
+            )
+        self.assertEqual(partial.cursor, result.cursor)
+        for db in (self.a, self.b, split):
+            self.assertEqual([m.text for m in db.search(fact="cup.place")], ["shelf"])
+            self.assertTrue(db.check_integrity())
+
+    def test_expired_replacement_before_export_and_in_transit(self):
+        def share(value, ttl=None):
+            key = self.a.claim(
+                "cup", "place", value, source="cam", confidence=1, valid_for_s=ttl
+            )
+            self.a.publish([key])
+
+        share("desk")
+        transit = self.open("transit")
+        first = self.packet()
+        self.apply(first)
+        transit.apply_changes(first, peer=self.sender, secret=self.secret)
+        self.now += 1
+        share("shelf", 1)
+        delayed = self.packet(1)
+        self.now += 2
+        expired = self.packet(1)
+        self.assertNotIn(b"shelf", expired)
+        self.assertNotIn(b"cup", expired)
+        self.assertEqual(self.apply(expired), SyncResult(2, skipped=1))
+        self.assertEqual(
+            transit.apply_changes(delayed, peer=self.sender, secret=self.secret),
+            SyncResult(2, skipped=1),
+        )
+        self.b.close()
+        self.b = self.open("base")
+        self.assertEqual(self.apply(first), SyncResult(2))
+        for db in (self.a, self.b, transit):
+            self.assertEqual(db.recall("cup", "place").status, "unknown")
+            self.assertTrue(db.check_integrity())
+        share("tray")
+        self.apply(self.packet(2))
+        self.assertEqual(self.b.recall("cup", "place").value, "tray")
+
     def test_opt_in_replay_restart_and_backup(self):
         private = self.a.remember("private")
         k = self.a.remember(

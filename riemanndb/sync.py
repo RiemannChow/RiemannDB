@@ -7,6 +7,7 @@ import hmac
 import json
 import re
 import struct
+import sys
 from dataclasses import dataclass
 
 from . import intelligence, recovery, security
@@ -64,11 +65,28 @@ def publish(db, keys, now):
     return count
 
 
+def _expired_claim(db, key):
+    """Express supersession without sending an expired value or its identity fields."""
+    previous = db.execute(
+        """SELECT prev.id FROM claims cur JOIN memories m ON m.id=cur.id
+           JOIN claims prev ON prev.subject=cur.subject AND prev.attribute=cur.attribute
+           JOIN memories p ON p.id=prev.id AND p.source=m.source
+           JOIN outbox o ON o.local_id=prev.id AND o.removed=0
+           WHERE cur.id=? AND prev.id<cur.id ORDER BY prev.id DESC LIMIT 1""",
+        (key,),
+    ).fetchone()
+    if previous is None:
+        return None
+    # An expired v1 entry is skipped by older receivers. Patched receivers
+    # also invalidate the previous vote, even if they never saw the new one.
+    return [{"supersedes": previous[0]}, None, -sys.float_info.max]
+
+
 def _describe(db, key, now):
     try:
         chain = intelligence.trace(db, key, now)
     except KeyError:
-        return None
+        return _expired_claim(db, key)
     node = chain[-1]
     row = db.execute("SELECT * FROM memories WHERE id=?", (key,)).fetchone()
     vector = row["vector"]
@@ -157,8 +175,32 @@ def _local(db, peer, key):
     return row[0] if row else None
 
 
+def _invalidate(db, peer, key, value):
+    """Keep older claims as history but stop counting them as current evidence."""
+    props, claim, _ = value
+    if "supersedes" in props:
+        prior = _integer(props["supersedes"], maximum=key - 1)
+        db.execute(
+            """UPDATE memories SET active=0 WHERE id IN (
+            SELECT o.local_id FROM origins o JOIN claim_heads h ON h.head=o.local_id
+            WHERE o.peer=? AND o.remote_id=?)""",
+            (peer, prior),
+        )
+    elif claim is not None:
+        # Expired in transit or missing a parent on this receiver. Match only
+        # the previous vote from this exact peer, subject, property and source.
+        db.execute(
+            """UPDATE memories SET active=0 WHERE id IN (
+            SELECT h.head FROM claim_heads h JOIN origins o ON o.local_id=h.head
+            WHERE o.peer=? AND o.remote_id<? AND h.subject=? AND h.attribute=? AND h.source=?)""",
+            (peer, key, claim[0], claim[1], f"{peer}/{props['source']}"),
+        )
+
+
 def _insert(owner, db, peer, key, value, now):
     props, claim, expiry = value
+    if "supersedes" in props:
+        return None
     if expiry is not None and finite(expiry, "expiry") <= now:
         return None
     assertion = None
@@ -178,8 +220,11 @@ def _insert(owner, db, peer, key, value, now):
             parents.append(parent)
         ttl = None if until is None else until - props["observed_at"]
         assertion = (subject, attribute, props["text"], ttl, tuple(parents))
-    props["source"] = f"{peer}/{props['source']}"
-    props["payload"] = base64.b64decode(props["payload"], validate=True)
+    props = {
+        **props,
+        "source": f"{peer}/{props['source']}",
+        "payload": base64.b64decode(props["payload"], validate=True),
+    }
     # Local pinning, hit counts and trust are never inherited from another device.
     local = owner._insert(db, now, assertion, (peer, key), pinned=False, **props)
     if expiry is not None:
@@ -204,17 +249,29 @@ def apply(owner, db, packet, peer, secret):
     now = owner._before_write(db)
     db.execute("INSERT OR IGNORE INTO sync_progress VALUES(?,0)", (peer,))
     added = []
-    withdrawn = [_local(db, peer, key) for _, key, value in entries if value is None]
-    removed = security.purge_many(db, [key for key in withdrawn if key is not None])
-    skipped = 0
+    removed = skipped = 0
+    # Apply in sequence order. Moving a withdrawal ahead of a replacement can
+    # create a tombstone that wrongly blocks an equal-time higher-confidence row.
     for _, key, value in entries:
         if value is None:
+            roots = [
+                row[0]
+                for row in db.execute(
+                    """SELECT local_id FROM origins WHERE peer=? AND remote_id=?
+                   UNION SELECT child FROM withdrawal_links WHERE peer=? AND remote_id=?""",
+                    (peer, key, peer, key),
+                )
+            ]
+            removed += security.erase(db, roots)
             continue
         local = _insert(owner, db, peer, key, value, now)
         if local is None:
+            _invalidate(db, peer, key, value)
             skipped += 1
         else:
             added.append(local)
+    if removed:
+        security.finish_purge(db)
     for local in added:
         if not db.execute("SELECT 1 FROM memories WHERE id=?", (local,)).fetchone():
             raise CapacityError("change batch displaced an earlier observation")

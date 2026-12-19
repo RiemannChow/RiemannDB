@@ -74,6 +74,25 @@ class DeviceTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.map("image", "/image", sample(10, 10**9))
 
+    def test_rejected_pose_never_tags_image_or_imu_after_restart(self):
+        for x in (2, 99):
+            recorder = Recorder(self.path, self.profile)
+            try:
+                recorder.submit("odometry", "/odom", pose(10, x))
+                if x == 99:
+                    recorder.submit("image", "/camera", sample(ns=1))
+                    recorder.submit("imu", "/imu", sample(ns=2))
+            finally:
+                recorder.close()
+        self.assertEqual(recorder.stats()["rejected"], 1)
+        self.assertEqual(recorder.stats()["processed"], 2)
+        with MemoryDB(self.path, read_only=True) as db:
+            self.assertEqual(db.search(modality="odometry")[0].position, (2, 0, 0))
+            for kind in ("image", "imu"):
+                record = db.search(modality=kind)[0]
+                self.assertIsNone(record.position)
+                self.assertNotIn("pose_stamp_ns", record.metadata)
+
     def test_flush_replay_and_spatial_query(self):
         for _ in range(2):
             r = Recorder(self.path, self.profile)

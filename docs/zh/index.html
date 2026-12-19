@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.0.0</div>
+    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.0.1</div>
     <h1>让机器人<br>记住身边的世界<em>.</em></h1>
     <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
     <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
@@ -85,7 +85,7 @@ python3 -m unittest discover -v</code></pre>
       <pre><code># 开发机
 python -m pip wheel --no-deps . -w dist
 # 设备端，进入复制来的 wheel 所在目录
-python -m pip install --no-index riemanndb-1.0.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-1.0.1-py3-none-any.whl</code></pre>
       <h3>写入并找回第一条记忆</h3>
       <pre><code class="python">from riemanndb import MemoryDB
 
@@ -379,6 +379,7 @@ with MemoryDB(":memory:") as rover, MemoryDB(":memory:") as dock:
 <p>默认每包最多 64 条，可用 <code>limit</code> 调至 512 条，<code>max_bytes</code> 最多 32 MiB。若首条超限，抛出 CapacityError。发送方返回 None 表示已追平。接收方把数据与游标一起提交，丢包或重叠时按已提交游标重新导出。读取 <code>SyncResult.skipped</code> 排查到期或缺少证据的记录。同步设备时钟，并统一坐标系和向量空间名称。</p>
 <p>同一事实依次比较观测时间、置信度、副本 ID 与原始行 ID。来源名加上副本 ID 前缀，信任、固定标志和命中次数由接收端管理。共享记录被删除或淘汰后，下次同步也会删除接收端的对应记录和依赖结论。离线副本、旧包和旧备份仍需单独管理。</p>
 <p>导入的记录不能转发。反向同步时交换角色。每条已删除的共享记录保留一条无正文标记，占用额外磁盘。备份保留副本 ID 和游标，不能将同一备份分叉为多个写入端。回退到过期快照后，须重新建立副本并核对删除记录。</p>
+<p><strong>1.0.1 修复说明</strong> 建议同步双方一起升级到 1.0.1。接收端按发布顺序处理同一时刻的替换和撤回。新结论到期后，同一来源的旧结论也会失效。导入记录过期或被淘汰时，仍依赖它的结论会保留撤回所需的副本 ID 和记录 ID。如果 1.0.0 已丢失对应关系或确认了未正确处理的更新，升级无法恢复这段历史，请对照可信数据源核对旧副本。</p>
 <h3 id="operations">运行监控与维护</h3>
 <p>在应用连接上调用 db.metrics() 获取各操作的累计耗时分布、失败次数和当前存储用量。db.prometheus() 返回可供采集的文本。指标不含记忆内容和来源名称，不会启动网络服务。</p>
 <p>下列命令针对已有数据库。前两项以只读方式打开。使用 SQLCipher 时为每条命令加上 <code>--key-file /run/secrets/robot.key</code>。备份默认沿用源密钥，添加 <code>--destination-key-file</code> 可更换备份密钥。</p>
@@ -387,12 +388,14 @@ riemanndb-admin metrics robot.db
 riemanndb-admin backup robot.db snapshot.db
 riemanndb-admin restore snapshot.db restored.db
 riemanndb-admin check restored.db</code></pre>
+<p>主文件上限为 512 MiB 时，可运行 <code>riemanndb-admin status robot.db --database-bytes 536870912 --warn-at 0.85</code>。请给 <code>status</code> 或 <code>metrics</code> 传入写入端的实际上限。该参数只用于计算指标。逻辑用量或已占用页数达到阈值时，巡检返回 3。可分别查看 <code>budget_warning</code> 和 <code>page_warning</code>。</p>
+<p>关注退役事件数 <code>retired_events</code> 和主文件剩余空间 <code>page_headroom_bytes</code>。后者包含可复用的数据页，文件系统可用空间需单独检查。设置主文件上限后，已占用页数达到 75% 时，写入端可移除重试记录的辅助索引，改为分批清理摘要。默认 30 天重试保护期保持不变。触及上限时捕获 <code>CapacityError</code>，暂停采集并执行维护，回收到期记录。若剩余数据和有效摘要仍需更多空间，请提高上限。</p>
 <p>命令行新建独立连接，只报告文件级指标。延迟分布、错误计数、内存中的索引预留和后台维护状态请在工作连接上采集。计数随连接关闭而清零。指标快照会统计各层记录数，避免在实时控制线程上频繁采集。</p>
 <table><thead><tr><th>退出码</th><th>含义</th><th>处理方式</th></tr></thead><tbody>
 <tr><td>0</td><td>成功</td><td>保存本次巡检结果。</td></tr>
 <tr><td>1</td><td>操作失败或快检失败</td><td>先核对权限、密钥和格式，再在副本上诊断。</td></tr>
 <tr><td>2</td><td>参数错误</td><td>查看子命令的 --help。</td></tr>
-<tr><td>3</td><td>逻辑用量达到指定比例</td><td>核对文件系统剩余空间和过期记录数。</td></tr>
+<tr><td>3</td><td>逻辑用量或主文件页用量达到指定比例</td><td>核对文件系统剩余空间和过期记录数。</td></tr>
 </tbody></table>
 <p>先保留原文件。<code>check</code> 用写锁深度校验，<code>rebuild</code> 重建文本和空间索引。<code>maintain --max-rows 64</code> 执行维护，可能删除到期记录。空闲时且有临时空间再运行 <code>compact</code>。所有操作均需指定数据库路径。</p>
 <h3 id="recovery">可靠性与恢复</h3>
@@ -415,6 +418,7 @@ with TemporaryDirectory() as work:
         assert copy.get(key).text == "Door"</code></pre>
 <p>备份和恢复仅发布到支持硬链接的新文件路径，支持可信的格式 2 至 7 快照，旧快照只升级恢复副本。<code>health_check()</code> 报告 SQLite 快检、页大小总计和容量。<code>check_integrity()</code> 检查外键、全文与空间索引、附件校验值和用量，失败会抛出异常。先保留原文件，再用 <code>rebuild_indexes()</code> 重建派生索引。深度检查与重建会占用写锁。逻辑预算另计每条幂等记录的 64 字节，删除标记与索引占用额外磁盘空间。</p>
 <h3 id="acceptance">1.0 升级与上线验收</h3>
+<p>首次以可写方式打开格式 7 的文件时，数据库会补充撤回追踪表。ROS 2 录制器只关联已提交的位姿。新位姿被拒绝且没有可用的历史位姿时，图像和惯性数据保留空坐标。深度校验、备份、恢复和升级都会拒绝范数为零或非有限的向量，包括全零量化向量。</p>
 <p>1.x 保留公开 Python API 的调用方式、参数默认值和返回对象字段。升级前停止写入，将旧库升级为经过校验的新副本，再用应用查询验证。保留原文件供切换前回退。切换后产生的新写入不会自动回传。</p>
 <p>公开接口以 <a href="https://github.com/RiemannChow/RiemannDB/blob/main/tests/api-v1.json">1.0 接口清单 ↗</a> 为准。新增能力会保留已有调用。内部表结构、私有模块和索引缓存不属于稳定接口。不要依赖原始 SQL 布局。SDK 版本和文件格式分别为 <code>__version__</code> 和 <code>FORMAT_VERSION</code>。</p>
 <p>默认写连接仍会原地升级旧库。上线时使用 <code>MemoryDB(path, auto_migrate=False)</code> 拒绝旧格式。只读连接不会升级。以下命令要求目标文件尚不存在，使用 SQLCipher 时给每条命令添加 <code>--key-file</code> 和密钥文件路径。</p>

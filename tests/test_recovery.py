@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+import struct
 import subprocess
 import sys
 import tempfile
@@ -236,6 +237,30 @@ class RecoveryTests(unittest.TestCase):
             self.assertEqual(db.read_payload(1), b"audio")
             self.assertTrue(db.check_integrity())
             self.assertEqual(db.health_check()["schema_version"], 7)
+
+    def test_invalid_vectors_block_verification_and_snapshot_publication(self):
+        cases = [(False, bytes(12)), (True, bytes(3))]
+        cases += [
+            (False, struct.pack("<3f", 1, value, 2)) for value in (float("nan"), float("inf"))
+        ]
+        for i, (cold, vector) in enumerate(cases):
+            source = self.root / f"source-{i}"
+            snapshot = self.root / "snapshot"
+            with (
+                self.subTest(i=i),
+                MemoryDB(source, policy=Policy(cold_after_s=0 if cold else 100)) as db,
+            ):
+                db.remember("sample", vector=[1, 2, 3])
+                db._db.execute("UPDATE memories SET vector=?", (vector,))
+                with self.assertRaisesRegex(IntegrityError, "vector"):
+                    db.check_integrity()
+                with self.assertRaises(IntegrityError):
+                    db.backup(snapshot)
+                self.assertFalse(snapshot.exists())
+            for copy in (MemoryDB.restore, MemoryDB.upgrade):
+                with self.assertRaises(IntegrityError):
+                    copy(source, snapshot)
+                self.assertFalse(snapshot.exists())
 
     def test_sqlite_full(self):
         with MemoryDB(self.path) as db:
