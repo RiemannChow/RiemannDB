@@ -7,10 +7,12 @@ from .model import Memory, Policy
 from .recovery import IntegrityError
 from .resources import ResourceLimits
 from .retention import CapacityError
+from .schema import VERSION as FORMAT_VERSION
 from .security import EncryptionError
 from .sync import SyncResult
 
 __all__ = [
+    "FORMAT_VERSION",
     "Candidate",
     "CapacityError",
     "EncryptionError",
@@ -25,4 +27,4 @@ __all__ = [
     "ResourceLimits",
     "SyncResult",
 ]
-__version__ = "0.9.0"
+__version__ = "1.0.0"

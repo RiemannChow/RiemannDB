@@ -169,3 +169,33 @@ class SyncTests(unittest.TestCase):
         self.a.forget(1)
         self.assertEqual(self.apply(self.packet(1)).removed, 1)
         self.assertTrue(self.b.check_integrity())
+
+    def test_offline_peer_misses_replacement_before_withdrawal(self):
+        first = self.a.remember("desk", fact="cup.place", observed_at=1)
+        claim = self.a.claim("cup", "place", "desk", observed_at=1, source="cam", confidence=1)
+        other = self.a.claim(
+            "cup", "place", "kitchen", observed_at=1, source="voice", confidence=0.1
+        )
+        self.a.publish([first, claim, other])
+        self.apply(self.packet())
+        self.assertEqual(self.b.recall("cup", "place").value, "desk")
+        latest = self.a.remember("drawer", fact="cup.place", observed_at=2)
+        revised = self.a.claim(
+            "cup", "place", "drawer", observed_at=2, source="cam", confidence=1
+        )
+        self.a.publish([latest, revised])
+        self.a.forget(latest)
+        self.a.purge(revised)
+        for receiver in [self.b, self.open("late")]:
+            self.b = receiver
+            while packet := self.packet(after=self.b.sync_cursor(self.sender), limit=1):
+                self.apply(packet)
+            self.assertFalse(self.b.search(fact="cup.place"))
+            self.assertIsNone(self.b.recall("cup", "place").value)
+            self.assertEqual(self.b.stats()["records"], 1)
+            self.assertTrue(self.b.check_integrity())
+        self.assertEqual(self.a.get(first).text, "desk")
+        self.assertFalse(self.a.get(first).current)
+        with self.assertRaises(ValueError):
+            self.a.publish([first])
+        self.assertTrue(self.a.check_integrity())
