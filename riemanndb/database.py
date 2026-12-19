@@ -23,6 +23,7 @@ from . import (
     security,
     sync,
 )
+from . import metrics as telemetry
 from .model import Memory, Point, Policy, finite, priority, unit
 from .resources import MaintenanceWorker, ResourceLimits
 
@@ -57,6 +58,7 @@ class MemoryDB:
         clock: Callable[[], float] = time.time,
     ):
         self._native = retrieval.select_backend(backend)
+        self._timings: dict[str, telemetry.Timing] = {}
         self._indexes: dict[str, retrieval.Index] = {}
         self._worker: MaintenanceWorker | None = None
         self.limits = limits or ResourceLimits()
@@ -139,6 +141,7 @@ class MemoryDB:
         """Identity of this database lineage, preserved by backup and restore."""
         return self._db.execute("SELECT replica FROM config").fetchone()[0]
 
+    @telemetry.measured
     def publish(self, keys: Iterable[int]) -> int:
         """Share local IDs in dependency order. Return the number newly enrolled."""
         with self._transaction() as db:
@@ -148,6 +151,7 @@ class MemoryDB:
         """Last durably applied sequence number for this peer, initially zero."""
         return sync.cursor(self._db, peer)
 
+    @telemetry.measured
     def export_changes(
         self, *, after: int, secret: bytes, limit: int = 64, max_bytes: int = sync.MAX_PACKET
     ) -> bytes | None:
@@ -163,6 +167,7 @@ class MemoryDB:
                 max_bytes,
             )
 
+    @telemetry.measured
     def apply_changes(self, packet: bytes, *, peer: str, secret: bytes) -> sync.SyncResult:
         """Verify and apply a trusted peer's packet and cursor in one transaction."""
         with self._transaction() as db:
@@ -192,6 +197,30 @@ class MemoryDB:
         if self._worker:
             worker, self._worker = self._worker, None
             worker.stop()
+
+    def metrics(self) -> dict:
+        """Take a content-free snapshot. Counters cover this connection's lifetime."""
+        with self._transaction(write=False) as db:
+            stats = self.stats()
+            values = telemetry.gauges(db, finite(self._clock(), "clock"))
+            values.update({k: stats[k] for k in ("records", "used_bytes", "budget_bytes")})
+            values["budget_ratio"] = stats["used_bytes"] / stats["budget_bytes"]
+            values["index_reserved_bytes"] = sum(i.reserved for i in self._indexes.values())
+            values["maintenance_running"] = int(
+                self._worker is not None and not self._worker.failed
+            )
+            values["maintenance_failed"] = int(self._worker is not None and self._worker.failed)
+            values["maintenance_passes"] = self._worker.passes if self._worker else 0
+            return {
+                "gauges": values,
+                "operations": {
+                    name: sample.snapshot() for name, sample in self._timings.items()
+                },
+            }
+
+    def prometheus(self) -> str:
+        """Render metrics as Prometheus text. No listener or background export."""
+        return telemetry.prometheus(self.metrics())
 
     def resource_usage(self) -> dict:
         """Report per-connection targets, graph reservations and physical page usage."""
@@ -237,10 +266,12 @@ class MemoryDB:
         self._indexes[space] = index
         return index.count
 
+    @telemetry.measured
     def build_vector_index(self, space: str = "default", *, persist: bool = False) -> int:
         """Build HNSW and optionally store the topology in the same database."""
         return self._prepare_index(space, persist=persist)
 
+    @telemetry.measured
     def load_vector_index(self, space: str = "default") -> int:
         """Verify and restore topology. Rebuild after deletion or vector changes."""
         return self._prepare_index(space, load=True)
@@ -274,6 +305,7 @@ class MemoryDB:
                 (_name(source, "source"), unit(trust, "trust")),
             )
 
+    @telemetry.measured
     def claim(
         self,
         subject: str,
@@ -320,11 +352,13 @@ class MemoryDB:
                 modality="claim",
             )
 
+    @telemetry.measured
     def trace(self, key: int) -> tuple[intelligence.Evidence, ...]:
         """Read the complete evidence DAG in ID order. Missing links raise KeyError."""
         with self._transaction(write=False) as db:
             return intelligence.trace(db, key, finite(self._clock(), "clock"))
 
+    @telemetry.measured
     def recall(
         self,
         subject: str,
@@ -357,6 +391,7 @@ class MemoryDB:
                 include_evidence,
             )
 
+    @telemetry.measured
     def remember(
         self,
         text: str,
@@ -414,6 +449,7 @@ class MemoryDB:
         retention.expire(db, self.policy, now)
         return now
 
+    @telemetry.measured
     def remember_many(self, observations: Iterable[dict]) -> list[int]:
         """Commit a batch with a common ingestion time or roll back every write."""
         with self._transaction() as db:
@@ -602,6 +638,7 @@ class MemoryDB:
             source=row["source"],
         )
 
+    @telemetry.measured
     def search(
         self,
         text: str | None = None,
@@ -707,6 +744,7 @@ class MemoryDB:
                     )
             return hits
 
+    @telemetry.measured
     def get(self, key: int) -> Memory | None:
         """Inspect a non-expired record by id, including history, without reinforcement."""
         now = finite(self._clock(), "clock")
@@ -715,6 +753,7 @@ class MemoryDB:
         ).fetchone()
         return self._snapshot(row, now, None) if row else None
 
+    @telemetry.measured
     def read_payload(self, key: int) -> bytes:
         """Load original bytes. Return b'' for text-only records, raise KeyError if gone."""
         now = finite(self._clock(), "clock")
@@ -727,11 +766,13 @@ class MemoryDB:
             raise KeyError(key)
         return recovery.unpack_payload(*row)
 
+    @telemetry.measured
     def forget(self, key: int) -> bool:
         """Explicit deletion also applies to pins. Never promotes an obsolete fact."""
         with self._transaction() as db:
             return db.execute("DELETE FROM memories WHERE id=?", (key,)).rowcount == 1
 
+    @telemetry.measured
     def purge(self, key: int) -> int:
         """Remove an observation and all dependent claims. Return the deleted row count."""
         if type(key) is not int or not 0 < key < 2**63:
@@ -742,6 +783,7 @@ class MemoryDB:
             self._indexes.clear()
         return count
 
+    @telemetry.measured
     def maintain(self, *, max_rows: int | None = None) -> dict[str, int]:
         """Run the same expiration, cooling and pressure pass as a write."""
         if max_rows is not None and (type(max_rows) is not int or not 0 < max_rows < 2**63):
@@ -763,6 +805,7 @@ class MemoryDB:
             "budget_bytes": self.policy.budget_bytes,
         }
 
+    @telemetry.measured
     def compact(self) -> None:
         """Rebuild the SQLite file to return free pages to disk. Requires temporary space."""
         self._require_writer()
@@ -785,16 +828,19 @@ class MemoryDB:
                 **self.stats(),
             }
 
+    @telemetry.measured
     def check_integrity(self) -> bool:
         """Run full checks. Raise on corruption, including index or payload mismatch."""
         with self._transaction() as db:
             return recovery.check(db)
 
+    @telemetry.measured
     def rebuild_indexes(self) -> None:
         """Recreate derived text and spatial indexes, rolling back on any error."""
         with self._transaction() as db:
             recovery.rebuild(db)
 
+    @telemetry.measured
     def backup(self, destination: str | Path, *, key: bytes | None = None) -> Path:
         """Publish a verified snapshot without replacing an existing path."""
         self._require_writer()

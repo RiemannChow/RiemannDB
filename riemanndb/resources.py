@@ -71,6 +71,10 @@ class MaintenanceWorker:
         self._ready.wait()
         self.check()
 
+    @property
+    def failed(self) -> bool:
+        return self._error is not None
+
     def check(self):
         if self._error:
             raise RuntimeError("background maintenance failed") from self._error
