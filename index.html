@@ -38,7 +38,7 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .6A11.6 11.6 0 0 0 8.33 23.2c.58.1.8-.25.8-.56v-2.2c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.09-.71.09-.71 1.17.08 1.78 1.2 1.78 1.2 1.05 1.79 2.75 1.28 3.42.98.11-.76.42-1.28.75-1.58-2.59-.29-5.32-1.29-5.32-5.78 0-1.27.46-2.33 1.2-3.14-.12-.3-.52-1.5.12-3.09 0 0 .98-.31 3.2 1.2a11 11 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.59.24 2.79.12 3.09.74.81 1.2 1.87 1.2 3.14 0 4.5-2.74 5.48-5.34 5.77.42.36.79 1.07.79 2.15v3.25c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .6Z"/></svg></a>
     <button id="menu" aria-label="Table of contents" aria-expanded="false" aria-controls="chapters"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   </div>
-  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#sync">Offline device sync</a><a href="#operations">Monitoring and maintenance</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
+  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#sync">Offline device sync</a><a href="#operations">Monitoring and maintenance</a><a href="#recovery">Backup and recovery</a><a href="#acceptance">1.0 upgrade and acceptance</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
 </nav>
 <div id="progress"></div>
 </header>
@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.9.0</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v1.0.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -67,7 +67,7 @@
 </section>
 </div>
 <div class="docs wrap">
-<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#sync">Offline device sync</a><a href="#operations">Monitoring and maintenance</a><a href="#recovery">Backup and recovery</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
+<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#sync">Offline device sync</a><a href="#operations">Monitoring and maintenance</a><a href="#recovery">Backup and recovery</a><a href="#acceptance">1.0 upgrade and acceptance</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
 <article>
 <section id="start">
 <div class="kicker">Guide &nbsp;/&nbsp; 01</div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-0.9.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-1.0.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -242,17 +242,24 @@ riemanndb-device --directory . --profile auto</code></pre>
 <h2>Python API</h2>
 <p>Import <code>MemoryDB</code>, <code>Memory</code>, <code>Policy</code> and <code>CapacityError</code> from <code>riemanndb</code>. <a href="https://github.com/RiemannChow/RiemannDB/blob/main/riemanndb/database.py">View full signatures ↗</a></p>
 <dl>
-<dt id="api-MemoryDB">MemoryDB(path, *, policy=None, backend="auto", limits=None, key=None, read_only=False, clock=time.time)</dt>
+<dt id="api-MemoryDB">MemoryDB(path, *, policy=None, backend="auto", limits=None, key=None, read_only=False, auto_migrate=True, clock=time.time)</dt>
 <dd>Open a file or <code>":memory:"</code>. Use a context manager or call <code>close()</code>. Pass a clock returning seconds for repeatable tests.</dd>
 <dt id="api-remember">remember(text, **options) → int</dt>
 <dd>Append an observation and return its ID. Options include <code>modality="text"</code>, <code>payload=b""</code>, <code>metadata</code>, <code>episode</code>, <code>vector</code>, <code>space="default"</code>, <code>observed_at</code>, <code>position=(x,y,z)</code>, <code>frame="map"</code>, <code>fact</code>, <code>importance=0.5</code>, <code>confidence=1</code> and <code>pinned=False</code>. Use finite nonzero vectors with 1 to 16,384 dimensions.</dd>
 <dt id="api-search">search(text=None, **filters) → list[Memory]</dt>
-<dd>Combine <code>vector</code>, <code>space</code>, the pair <code>near</code> and <code>radius</code>, <code>frame</code>, <code>since</code>, <code>until</code>, <code>fact</code>, <code>episode</code> and <code>modality</code>. Defaults are <code>history=False</code>, <code>limit=10</code> and <code>reinforce=True</code>. Vector queries default to <code>approximate=False</code>. See <a href="#vector-search">approximate search</a>. Each snapshot includes <code>current</code>, <code>hits</code>, <code>strength</code>, <code>score</code>, <code>similarity</code>, <code>cold</code> and <code>size_bytes</code> before reinforcement.</dd>
+<dd>Combine <code>vector</code>, <code>space</code>, the pair <code>near</code> and <code>radius</code>, <code>frame</code>, <code>since</code>, <code>until</code>, <code>fact</code>, <code>episode</code> and <code>modality</code>. Defaults are <code>history=False</code>, <code>limit=10</code> and <code>reinforce=None</code> (on for writers, off for readers). Vector queries default to <code>approximate=False</code>. See <a href="#vector-search">approximate search</a>. Each snapshot includes <code>current</code>, <code>hits</code>, <code>strength</code>, <code>score</code>, <code>similarity</code>, <code>cold</code> and <code>size_bytes</code> before reinforcement.</dd>
 <dt id="api-get">get(key) → Memory | None</dt><dd>Inspect a current or historical observation without reinforcement. Missing and expired rows return None.</dd>
 <dt id="api-read_payload">read_payload(key) → bytes</dt><dd>Load and decompress on demand. An observation without media returns empty bytes. Missing or expired IDs raise KeyError.</dd>
 <dt id="api-forget">forget(key) → bool</dt><dd>Delete the record, persistent index entries and attachment, even for a pin. Returns whether a record was removed.</dd>
 <dt id="api-maintain">maintain(max_rows=None) → dict</dt><dd>Run maintenance and return expired, warmed, cooled, archived, saved_bytes and evicted counts. The application decides when to run idle maintenance.</dd>
 <dt id="api-stats">stats() → dict</dt><dd>Return records, cold, used_bytes and budget_bytes. Counts include expired rows awaiting cleanup.</dd>
+<dt id="api-publish">publish(keys) → int</dt><dd>Enrol local observations in dependency order.</dd>
+<dt id="api-sync_cursor">sync_cursor(peer) → int</dt><dd>Read the committed sequence for a replica ID.</dd>
+<dt id="api-export_changes">export_changes(*, after, secret, limit=64, max_bytes=33554432)</dt><dd>Return authenticated bytes or None when caught up.</dd>
+<dt id="api-apply_changes">apply_changes(packet, *, peer, secret) → SyncResult</dt><dd>Commit a verified batch and advance the cursor.</dd>
+<dt id="api-metrics">metrics() → dict</dt><dd>Snapshot storage gauges and connection histograms.</dd>
+<dt id="api-prometheus">prometheus() → str</dt><dd>Render a fresh snapshot as Prometheus text.</dd>
+<dt id="api-upgrade">MemoryDB.upgrade(source, destination, *, key=None) → Path</dt><dd>Upgrade a trusted file into a verified new copy.</dd>
 <dt id="api-compact">compact() → None</dt><dd>Rebuild the file with VACUUM to release free pages. Requires a write lock and temporary storage.</dd>
 </dl>
 <h3>Policy defaults</h3>
@@ -354,7 +361,7 @@ if find_spec("sqlcipher3"):
 <p>Encrypted backups inherit the original key. Use <code>db.backup(new_path, key=new_key)</code> to make an encrypted copy of a plaintext file or rotate a copy to another key. Restore with <code>MemoryDB.restore(snapshot, destination, key=new_key)</code>. Verify the new copy before retiring the old file and key.</p>
 <p><code>forget(id)</code> deletes one record. <code>purge(id)</code> also removes dependent claims recursively, including pins. It rebuilds the text and spatial indexes and drops saved graphs and this connection’s graphs. Schedule it off the control loop because it holds the writer lock. Replay protection retains digests and timestamps. Other connections, independent records, trust settings, old backups and physical media require separate handling. Physical erasure is not guaranteed.</p>
 <h3 id="sync">Offline device sync</h3>
-<p>Choose local observations with publish(). Publish evidence before the claims that use it. Resume from sync_cursor() on the receiver. Replaying a packet has no effect. Your application transports the authenticated plaintext packets over a protected channel or encrypted media.</p>
+<p>Choose current local observations with publish(). Publish evidence before the claims that use it. Resume from sync_cursor() on the receiver. Replaying a packet has no effect. Your application transports the authenticated plaintext packets over a protected channel or encrypted media.</p>
 <pre><code class="python">from secrets import token_bytes
 from riemanndb import MemoryDB
 
@@ -390,7 +397,7 @@ riemanndb-admin check restored.db</code></pre>
 </tbody></table>
 <p>Preserve the original first. <code>check</code> takes a write lock for deep verification. <code>rebuild</code> regenerates text and spatial indexes. <code>maintain --max-rows 64</code> can delete expired observations. Run <code>compact</code> when idle with spare disk space. Each command requires a database path.</p>
 <h3 id="recovery">Reliability and recovery</h3>
-<p>Opening a v0.1–v0.7 database upgrades it to format 6 in one transaction. Upgrading v0.1 also computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
+<p>Opening a v0.1–v0.9 database upgrades it to format 7 in one transaction. Upgrading v0.1 also computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
 <p>Pass <code>event_id</code> to enable deduplication. The default <code>source</code> is default. Identical retries return the original ID. Reusing a key with different content raises EventConflictError. Removed events raise EventGoneError within the retry window starting at ingestion. After head removal, observations with equal or earlier timestamps remain historical. Pre-upgrade deletions cannot be reconstructed.</p>
 <pre><code class="python">from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -407,7 +414,24 @@ with TemporaryDirectory() as work:
     with MemoryDB(restored) as copy:
         assert copy.check_integrity()
         assert copy.get(key).text == "Door"</code></pre>
-<p>Restore trusted formats 2 through 6 snapshots. Only the restored copy is upgraded. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
+<p>Restore trusted formats 2 through 7 snapshots. Only the restored copy is upgraded. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
+<h3 id="acceptance">1.0 upgrade and acceptance</h3>
+<p>The 1.x Python API preserves public calling conventions, defaults and result fields. Stop writers, upgrade to a verified copy and check application queries before switching paths. Keep the original for rollback before cutover. Later writes do not flow back to the old file.</p>
+<p>Use the <a href="https://github.com/RiemannChow/RiemannDB/blob/main/tests/api-v1.json">1.0 API baseline ↗</a> to review supported calls. Additions preserve existing calls. Internal SQL layouts, private modules and index caches may change. Check <code>__version__</code> for the SDK and <code>FORMAT_VERSION</code> for the file format.</p>
+<p>Writable opens still migrate older files in place by default. Use <code>MemoryDB(path, auto_migrate=False)</code> to reject old formats in production. Read-only opens never migrate. Choose a new destination below. For SQLCipher, append <code>--key-file</code> and your key file path to each command.</p>
+<pre><code>riemanndb-admin upgrade robot.db candidate.db
+riemanndb-admin check candidate.db
+riemanndb-acceptance --directory . --cycles 100</code></pre>
+<p>Use <code>upgrade</code> to copy formats 1–7 to format 7. Format 7 also withdraws older shared versions when a head is deleted, so an offline peer cannot keep a stale answer after catching up. Local history remains available. Compare records and query results, then switch application paths. Avoid simultaneous writers to copies with the same replica ID.</p>
+<p>The drill creates temporary files in the target directory, uses synthetic inputs and a simulated clock, and removes them on exit. Each cycle reopens two databases, commits 16 observations with media and vectors, retries the events, syncs and replays a batch, resolves a claim and runs a spatial and temporal query. It also checks capacity rollback, snapshot restore and dependent deletion. Add <code>--backend rust</code> to require HNSW reload. The drill does not read your production data.</p>
+<p>Set <code>--max-write-ms</code> and <code>--max-search-ms</code> for p95 batch commit and individual lookup budgets. Exit 0 means pass, 1 indicates a runtime failure and 3 flags an exceeded budget. Without limits this is a functional check. Validate sustained load, power loss, actual sensor timing and thermal behavior on the target board before rollout.</p>
+<div class="report">
+<strong>Inspect a local report</strong>
+<p>Paste the JSON from the acceptance command. It stays in this browser.</p>
+<textarea id="reportData" spellcheck="false" rows="3" maxlength="8192" aria-label="Acceptance JSON" placeholder="Acceptance JSON"></textarea>
+<div class="readings"><div>Batch write p95<output id="writeMs">—</output></div><div>Query p95<output id="queryMs">—</output></div><div>Observations<output id="sampleCount">—</output></div></div>
+<output id="reportStatus" aria-live="polite">Awaiting report</output>
+</div>
 </section>
 <section id="limits">
 <div class="kicker">Guide &nbsp;/&nbsp; 07</div>

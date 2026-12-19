@@ -215,3 +215,12 @@ dialog button{padding:1px 7px;border:1px solid var(--line);border-radius:4px;fon
 .verdict-result span{background:#242e27;color:white;border-radius:5px;padding:6px 9px}
 #decision[data-state="conflict"]{background:var(--hot)}
 #decision[data-state="unknown"]{background:var(--muted)}
+.report{padding:22px 24px;border:1px solid var(--line);border-radius:15px;background:#f1f2eb;margin-top:24px}
+.report p{font-size:14px;color:var(--muted);margin:4px 0 14px}
+.report textarea{display:block;width:100%;resize:vertical;font:13px/1.6 var(--mono);background:var(--bg);border:1px solid #c9cec4;border-radius:8px;padding:12px;color:var(--ink);outline-color:var(--hot)}
+.readings{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:20px 0;font-size:13px;color:var(--muted)}
+.readings output{display:block;font:500 clamp(16px,1.7vw,22px)/1.6 var(--mono);letter-spacing:-.04em;color:var(--ink);overflow-wrap:anywhere}
+#reportStatus{display:block;border-top:1px solid #d2d6cd;padding-top:12px;font-size:14px;font-weight:600}
+#reportStatus[data-ok=yes]{color:#226346}
+#reportStatus[data-ok=no]{color:var(--hot)}
+@media(max-width:620px){.report{padding:16px}.readings{grid-template-columns:1fr}.readings div{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.readings output{text-align:right}}
