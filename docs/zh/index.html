@@ -38,7 +38,7 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .6A11.6 11.6 0 0 0 8.33 23.2c.58.1.8-.25.8-.56v-2.2c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.09-.71.09-.71 1.17.08 1.78 1.2 1.78 1.2 1.05 1.79 2.75 1.28 3.42.98.11-.76.42-1.28.75-1.58-2.59-.29-5.32-1.29-5.32-5.78 0-1.27.46-2.33 1.2-3.14-.12-.3-.52-1.5.12-3.09 0 0 .98-.31 3.2 1.2a11 11 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.59.24 2.79.12 3.09.74.81 1.2 1.87 1.2 3.14 0 4.5-2.74 5.48-5.34 5.77.42.36.79 1.07.79 2.15v3.25c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .6Z"/></svg></a>
     <button id="menu" aria-label="章节目录" aria-expanded="false" aria-controls="chapters"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   </div>
-  <div id="chapters" hidden><a href="#start">快速接入</a><a href="#replay">查询回放</a><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#recovery">备份与恢复</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a></div>
+  <div id="chapters" hidden><a href="#start">快速接入</a><a href="#replay">查询回放</a><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a></div>
 </nav>
 <div id="progress"></div>
 </header>
@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v0.8.0</div>
+    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v0.9.0</div>
     <h1>让机器人<br>记住身边的世界<em>.</em></h1>
     <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
     <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
@@ -67,7 +67,7 @@
 </section>
 </div>
 <div class="docs wrap">
-<aside><div><strong>开始使用</strong><a href="#start">快速接入</a><a href="#replay">查询回放</a><strong>工作原理</strong><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><strong>参考资料</strong><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#recovery">备份与恢复</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">查看源代码 ↗</a></div></aside>
+<aside><div><strong>开始使用</strong><a href="#start">快速接入</a><a href="#replay">查询回放</a><strong>工作原理</strong><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><strong>参考资料</strong><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">查看源代码 ↗</a></div></aside>
 <article>
 <section id="start">
 <div class="kicker">指南 &nbsp;/&nbsp; 01</div>
@@ -85,7 +85,7 @@ python3 -m unittest discover -v</code></pre>
       <pre><code># 开发机
 python -m pip wheel --no-deps . -w dist
 # 设备端，进入复制来的 wheel 所在目录
-python -m pip install --no-index riemanndb-0.8.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-0.9.0-py3-none-any.whl</code></pre>
       <h3>写入并找回第一条记忆</h3>
       <pre><code class="python">from riemanndb import MemoryDB
 
@@ -372,6 +372,22 @@ with MemoryDB(":memory:") as rover, MemoryDB(":memory:") as dock:
 <p>默认每包最多 64 条，可用 <code>limit</code> 调至 512 条，<code>max_bytes</code> 最多 32 MiB。若首条超限，抛出 CapacityError。发送方返回 None 表示已追平。接收方把数据与游标一起提交，丢包或重叠时按已提交游标重新导出。读取 <code>SyncResult.skipped</code> 排查到期或缺少证据的记录。同步设备时钟，并统一坐标系和向量空间名称。</p>
 <p>同一事实依次比较观测时间、置信度、副本 ID 与原始行 ID。来源名加上副本 ID 前缀，信任、固定标志和命中次数由接收端管理。共享记录被删除或淘汰后，下次同步也会删除接收端的对应记录和依赖结论。离线副本、旧包和旧备份仍需单独管理。</p>
 <p>导入的记录不能转发。反向同步时交换角色。每条已删除的共享记录保留一条无正文标记，占用额外磁盘。备份保留副本 ID 和游标，不能将同一备份分叉为多个写入端。回退到过期快照后，须重新建立副本并核对删除记录。</p>
+<h3 id="operations">运行监控与维护</h3>
+<p>在应用连接上调用 db.metrics() 获取各操作的累计耗时分布、失败次数和当前存储用量。db.prometheus() 返回可供采集的文本。指标不含记忆内容和来源名称，不会启动网络服务。</p>
+<p>下列命令针对已有数据库。前两项以只读方式打开。使用 SQLCipher 时为每条命令加上 <code>--key-file /run/secrets/robot.key</code>。备份默认沿用源密钥，添加 <code>--destination-key-file</code> 可更换备份密钥。</p>
+<pre><code>riemanndb-admin status robot.db --warn-at 0.85
+riemanndb-admin metrics robot.db
+riemanndb-admin backup robot.db snapshot.db
+riemanndb-admin restore snapshot.db restored.db
+riemanndb-admin check restored.db</code></pre>
+<p>命令行新建独立连接，只报告文件级指标。延迟分布、错误计数、内存中的索引预留和后台维护状态请在工作连接上采集。计数随连接关闭而清零。指标快照会统计各层记录数，避免在实时控制线程上频繁采集。</p>
+<table><thead><tr><th>退出码</th><th>含义</th><th>处理方式</th></tr></thead><tbody>
+<tr><td>0</td><td>成功</td><td>保存本次巡检结果。</td></tr>
+<tr><td>1</td><td>操作失败或快检失败</td><td>先核对权限、密钥和格式，再在副本上诊断。</td></tr>
+<tr><td>2</td><td>参数错误</td><td>查看子命令的 --help。</td></tr>
+<tr><td>3</td><td>逻辑用量达到指定比例</td><td>核对文件系统剩余空间和过期记录数。</td></tr>
+</tbody></table>
+<p>先保留原文件。<code>check</code> 用写锁深度校验，<code>rebuild</code> 重建文本和空间索引。<code>maintain --max-rows 64</code> 执行维护，可能删除到期记录。空闲时且有临时空间再运行 <code>compact</code>。所有操作均需指定数据库路径。</p>
 <h3 id="recovery">可靠性与恢复</h3>
 <p>首次打开 v0.1 至 v0.7 数据库会单向升级到格式 6，v0.1 还需读取附件建立校验值。升级前先关闭所有连接并备份原文件。SQLite 重开时自动处理残留的事务日志。本版本请求 EXTRA 同步和 fullfsync，实际持久性取决于操作系统、文件系统和设备的刷盘支持。</p>
 <p>提供 <code>event_id</code> 启用幂等。<code>source</code> 默认为 default。同一来源与事件 ID 重试时，内容一致返回原 ID，冲突抛出 EventConflictError。删除后的保护期从首次入库算起，期内重试抛出 EventGoneError。删除当前事实后，时间戳不晚于该记录的观测仅进入历史。升级前已删除的事实无法补建标记。</p>

@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.8.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.9.0-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -39,7 +39,7 @@ with MemoryDB("robot.db") as db:
 
 示例使用模拟时间和向量。实际部署时，传入 Unix 秒、同一地图坐标系下的位置，以及本地编码器输出的向量。按模型与版本区分 `space`。RiemannDB 不生成描述或向量，也不会上传数据。
 
-## v0.8.0 的六项能力
+## v0.9.0 的六项能力
 
 | 能力 | 行为 |
 | --- | --- |
@@ -108,6 +108,18 @@ riemanndb-ros2 --ros-args -p database:=robot.db -p robot_id:=rover
 ## 多设备离线同步
 
 用 publish() 显式选定要共享的本地记录。先选证据，再选依赖它的结论。接收端用 sync_cursor() 续传，重复的包不会重复写入。传输由应用负责。同步包经过认证，但内容是明文，请使用受保护的通道或加密介质。 [同步示例](https://riemannchow.github.io/RiemannDB/zh/#sync)
+
+## 运行监控与维护
+
+在应用连接上调用 db.metrics() 获取各操作的累计耗时分布、失败次数和当前存储用量。db.prometheus() 返回可供采集的文本。指标不含记忆内容和来源名称，不会启动网络服务。 [运维指南](https://riemannchow.github.io/RiemannDB/zh/#operations)
+
+```bash
+riemanndb-admin status robot.db --warn-at 0.85
+riemanndb-admin metrics robot.db
+riemanndb-admin backup robot.db snapshot.db
+riemanndb-admin restore snapshot.db restored.db
+riemanndb-admin check restored.db
+```
 
 ## 设备资源管理
 

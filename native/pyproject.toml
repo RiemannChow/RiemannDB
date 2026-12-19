@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "riemanndb-native"
-version = "0.8.0"
+version = "0.9.0"
 requires-python = ">=3.10"
 description = "Optional Rust vector search for RiemannDB"
 

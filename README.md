@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.8.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.9.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -41,7 +41,7 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 
 ## How it works
 
-| Capability | Behavior in v0.8.0 |
+| Capability | Behavior in v0.9.0 |
 | --- | --- |
 | Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
 | Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |
@@ -108,6 +108,18 @@ riemanndb-ros2 --ros-args -p database:=robot.db -p robot_id:=rover
 ## Offline device sync
 
 Choose local observations with publish(). Publish evidence before the claims that use it. Resume from sync_cursor() on the receiver. Replaying a packet has no effect. Your application transports the authenticated plaintext packets over a protected channel or encrypted media. [Sync example](https://riemannchow.github.io/RiemannDB/#sync)
+
+## Monitoring and maintenance
+
+Call db.metrics() on the working connection for cumulative latency histograms, error counts and current storage usage. db.prometheus() returns text for your collector. Metrics omit observation contents and source names. No listener starts. [Operations guide](https://riemannchow.github.io/RiemannDB/#operations)
+
+```bash
+riemanndb-admin status robot.db --warn-at 0.85
+riemanndb-admin metrics robot.db
+riemanndb-admin backup robot.db snapshot.db
+riemanndb-admin restore snapshot.db restored.db
+riemanndb-admin check restored.db
+```
 
 ## Device resources
 

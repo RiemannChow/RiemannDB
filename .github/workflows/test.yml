@@ -30,6 +30,15 @@ jobs:
           python -m pip install --no-index dist/*.whl
           python -I examples/home_robot.py
           python -I examples/home_robot.py --lang zh
+      - name: Inspect, back up and restore using the installed CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -I -c 'from riemanndb import MemoryDB; db = MemoryDB("rover.db"); db.remember("frame"); db.close()'
+          riemanndb-admin status rover.db --warn-at 0.85
+          riemanndb-admin metrics rover.db | grep -Fx "riemanndb_records 1"
+          riemanndb-admin backup rover.db snapshot.db
+          riemanndb-admin restore snapshot.db restored.db
+          riemanndb-admin check restored.db
 
   native:
     strategy:
