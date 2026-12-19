@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v1.0.1</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v1.1.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-1.0.1-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-1.1.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -257,6 +257,10 @@ riemanndb-device --directory . --profile auto</code></pre>
 <dt id="api-sync_cursor">sync_cursor(peer) → int</dt><dd>Read the committed sequence for a replica ID.</dd>
 <dt id="api-export_changes">export_changes(*, after, secret, limit=64, max_bytes=33554432)</dt><dd>Return authenticated bytes or None when caught up.</dd>
 <dt id="api-apply_changes">apply_changes(packet, *, peer, secret) → SyncResult</dt><dd>Commit a verified batch and advance the cursor.</dd>
+<dt id="api-set_storage_budget">set_storage_budget(database_bytes, *, reserve_bytes=0)</dt><dd>Cap all pages in the main file and reserve maintenance space.</dd>
+<dt id="api-storage_report">storage_report() → dict</dt><dd>Show occupied pages by category when dbstat is available.</dd>
+<dt id="api-export_chunks">export_chunks(*, after, secret, encryption_key=None, chunk_bytes=262144, max_bytes=134217728)</dt><dd>Return frames for one publication, or None when caught up.</dd>
+<dt id="api-apply_chunks">apply_chunks(chunks, *, peer, secret, encryption_key=None, max_bytes=134217728)</dt><dd>Verify all frames and commit the entry with its cursor.</dd>
 <dt id="api-metrics">metrics() → dict</dt><dd>Snapshot storage gauges and connection histograms.</dd>
 <dt id="api-prometheus">prometheus() → str</dt><dd>Render a fresh snapshot as Prometheus text.</dd>
 <dt id="api-upgrade">MemoryDB.upgrade(source, destination, *, key=None) → Path</dt><dd>Upgrade a trusted file into a verified new copy.</dd>
@@ -360,6 +364,9 @@ if find_spec("sqlcipher3"):
 <p>Open current-format files with <code>read_only=True</code> to disable automatic reinforcement, writes, backup and maintenance on that connection. Enforce file permissions separately. Code with the file and key can open another connection.</p>
 <p>Encrypted backups inherit the original key. Use <code>db.backup(new_path, key=new_key)</code> to make an encrypted copy of a plaintext file or rotate a copy to another key. Restore with <code>MemoryDB.restore(snapshot, destination, key=new_key)</code>. Verify the new copy before retiring the old file and key.</p>
 <p><code>forget(id)</code> deletes one record. <code>purge(id)</code> also removes dependent claims recursively, including pins. It rebuilds the text and spatial indexes and drops saved graphs and this connection’s graphs. Schedule it off the control loop because it holds the writer lock. Replay protection retains digests and timestamps. Other connections, independent records, trust settings, old backups and physical media require separate handling. Physical erasure is not guaranteed.</p>
+<h3 id="shared-budget">One budget across writers</h3>
+<p>Call <code>db.set_storage_budget(512 &lt;&lt; 20, reserve_bytes=16 &lt;&lt; 20)</code> to share a 512 MiB file cap and reserve 16 MiB for maintenance. Each 1.1 writer refreshes the policy under the write lock and uses the tighter of the shared and connection limits. Use <code>None</code> to remove the shared cap. Upgrade every writer before relying on it.</p>
+<p>Run <code>riemanndb-admin storage robot.db</code> for usage. Retry guards, withdrawal markers, media, SQLite indexes and saved vector graphs all count. Without SQLite dbstat, the category breakdown is null and the cap still applies. Leave separate disk space for journals, scratch files and backups.</p>
 <h3 id="sync">Offline device sync</h3>
 <p>Choose current local observations with publish(). Publish evidence before the claims that use it. Resume from sync_cursor() on the receiver. Replaying a packet has no effect. Your application transports the authenticated plaintext packets over a protected channel or encrypted media.</p>
 <pre><code class="python">from secrets import token_bytes
@@ -381,6 +388,22 @@ with MemoryDB(":memory:") as rover, MemoryDB(":memory:") as dock:
 <p>Fact ties use observation time, confidence, replica ID and original row ID in that order. Imported sources have a replica ID prefix. Trust, pins and hits stay local. Deleting or evicting a shared row withdraws the corresponding copy and its dependent claims on the next sync. Manage disconnected copies, old packets and backups separately.</p>
 <p>Imported rows cannot be forwarded. Reverse roles to sync the other direction. One content-free marker per deleted publication consumes extra disk space. Backups preserve replica identity and cursors. Never fork a backup into concurrent writers. After rolling back to a stale snapshot, re-establish replicas and reconcile deletions.</p>
 <p><strong>Patch 1.0.1</strong> Upgrade both peers to 1.0.1. Changes apply in publication order, including equal-time replacements. An expired replacement invalidates the previous vote from the same source. When a local copy expires or is evicted, surviving claims retain the peer and record IDs needed for a later withdrawal. Review older replicas against a trusted source if 1.0.0 already discarded the mapping or acknowledged a missed update. Upgrading cannot reconstruct that history.</p>
+<h3 id="transfer">Encrypted attachment transfer</h3>
+<p>Install <code>python -m pip install '.[transport]'</code> on both peers. Provision two independent 32-byte random keys outside the database. The example creates temporary keys in one process. In production, keep both keys between sessions and send each frame in order over your own channel.</p>
+<pre><code class="python">import secrets
+from riemanndb import MemoryDB
+
+secret, key = secrets.token_bytes(32), secrets.token_bytes(32)
+with MemoryDB(":memory:") as sender, MemoryDB(":memory:") as receiver:
+    sender.publish([sender.remember("camera", payload=b"jpeg" * 100000)])
+    peer = sender.replica_id
+    frames = sender.export_chunks(after=receiver.sync_cursor(peer),
+                                  secret=secret, encryption_key=key)
+    if frames is not None:
+        receiver.apply_chunks(frames, peer=peer, secret=secret, encryption_key=key)
+    assert receiver.read_payload(1) == b"jpeg" * 100000</code></pre>
+<p>Each call transfers one feed entry. Loop until <code>None</code>. Frames use HMAC authentication. A configured encryption key adds AES-GCM and rejects plaintext frames. Frame sizes and order remain visible. A missing, reordered or damaged frame aborts the entry. Restart that entry from the committed cursor.</p>
+<p>The default chunk is 256 KiB. The default limit of 128 MiB covers the manifest and raw attachment. The manifest can use up to 32 MiB. The sender loads the attachment and the receiver assembles one entry in memory. Budget RAM for the full entry and temporary copies. The original <code>export_changes</code> API keeps its 32 MiB packet limit and sends plaintext.</p>
 <h3 id="operations">Monitoring and maintenance</h3>
 <p>Call db.metrics() on the working connection for cumulative latency histograms, error counts and current storage usage. db.prometheus() returns text for your collector. Metrics omit observation contents and source names. No listener starts.</p>
 <p>Use an existing database. The first two commands open it read-only. For SQLCipher, add <code>--key-file /run/secrets/robot.key</code> to each command. Backups inherit the source key unless you supply <code>--destination-key-file</code>.</p>
@@ -400,6 +423,7 @@ riemanndb-admin check restored.db</code></pre>
 </tbody></table>
 <p>Preserve the original first. <code>check</code> takes a write lock for deep verification. <code>rebuild</code> regenerates text and spatial indexes. <code>maintain --max-rows 64</code> can delete expired observations. Run <code>compact</code> when idle with spare disk space. Each command requires a database path.</p>
 <h3 id="recovery">Reliability and recovery</h3>
+<p>Deep checks validate metadata JSON, vector normalization, event identifiers, claim values, graph structure and maintenance triggers. Version 1.1 also stores a checksum for new observations with vectors or nonempty metadata. Older records retain structural checks until rewritten. A failed check prevents publication of a backup or upgraded copy.</p>
 <p>Opening a v0.1–v0.9 database upgrades it to format 7 in one transaction. Upgrading v0.1 also computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
 <p>Pass <code>event_id</code> to enable deduplication. The default <code>source</code> is default. Identical retries return the original ID. Reusing a key with different content raises EventConflictError. Removed events raise EventGoneError within the retry window starting at ingestion. After head removal, observations with equal or earlier timestamps remain historical. Pre-upgrade deletions cannot be reconstructed.</p>
 <pre><code class="python">from pathlib import Path
@@ -418,6 +442,10 @@ with TemporaryDirectory() as work:
         assert copy.check_integrity()
         assert copy.get(key).text == "Door"</code></pre>
 <p>Restore trusted formats 2 through 7 snapshots. Only the restored copy is upgraded. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
+<h3 id="endurance">Sustained writes and device trials</h3>
+<p>From the checkout, compare batches with <code>python -m benchmarks.ingest --directory . --seconds 30</code>. A real board run checks the Linux device tree and ARM64. Choose <code>jetson</code> or <code>raspberry-pi</code> and run each duration separately. The <a href="https://github.com/RiemannChow/RiemannDB/blob/main/benchmarks/README.md#device-endurance">test guide ↗</a> covers 24h, 72h and 7d logs, latency thresholds and the six-report check. CI uses short trials and simulated faults. Hardware results require completed device logs.</p>
+<pre><code>riemanndb-endurance --directory . --seconds 300 --hz 2 --batch 8
+riemanndb-endurance --directory . --duration 24h --profile jetson --require-board &gt; jetson-24h.jsonl</code></pre>
 <h3 id="acceptance">1.0 upgrade and acceptance</h3>
 <p>The first writable open adds withdrawal tracking to format 7. The ROS 2 recorder only attaches committed poses. If a pose is rejected and no valid earlier pose exists, the frame remains unlocated. Deep checks, backup, restore and upgrade reject zero-length or non-finite embedding norms, including all-zero quantized vectors.</p>
 <p>The 1.x Python API preserves public calling conventions, defaults and result fields. Stop writers, upgrade to a verified copy and check application queries before switching paths. Keep the original for rollback before cutover. Later writes do not flow back to the old file.</p>
