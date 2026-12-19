@@ -73,6 +73,7 @@ fn cosines(py: Python<'_>, query: Vec<f64>, rows: Vec<Bound<'_, PyBytes>>) -> Py
 struct Hnsw {
     dim: usize,
     index: Graph,
+    loading: bool,
 }
 
 #[pymethods]
@@ -83,10 +84,14 @@ impl Hnsw {
         Ok(Self {
             dim,
             index: Graph::new(),
+            loading: false,
         })
     }
 
     fn extend(&mut self, py: Python<'_>, rows: Vec<(i64, Bound<'_, PyBytes>)>) -> PyResult<()> {
+        if self.loading {
+            return Err(PyValueError::new_err("incomplete snapshot"));
+        }
         let blobs: Vec<_> = rows.iter().map(|(id, b)| (*id, b.as_bytes())).collect();
         py.detach(|| {
             for (id, blob) in blobs {
@@ -99,7 +104,46 @@ impl Hnsw {
         .map_err(PyValueError::new_err)
     }
 
+    fn links(&self, start: usize, count: usize) -> PyResult<Vec<u8>> {
+        self.index
+            .encode(start, count)
+            .map_err(PyValueError::new_err)
+    }
+
+    fn restore_chunk(
+        &mut self,
+        py: Python<'_>,
+        rows: Vec<(i64, Bound<'_, PyBytes>)>,
+        data: &[u8],
+    ) -> PyResult<()> {
+        self.loading = true;
+        let blobs: Vec<_> = rows.iter().map(|(id, b)| (*id, b.as_bytes())).collect();
+        py.detach(|| {
+            let mut bytes = data;
+            for (id, blob) in blobs {
+                let mut vector = Vec::with_capacity(self.dim);
+                decode(blob, self.dim, |_, x| vector.push(x as f32))?;
+                self.index.restore_node(id, unit(vector)?, &mut bytes)?;
+            }
+            if !bytes.is_empty() {
+                return Err("extra snapshot data");
+            }
+            Ok(())
+        })
+        .map_err(PyValueError::new_err)
+    }
+
+    fn finish_restore(&mut self, py: Python<'_>) -> PyResult<()> {
+        py.detach(|| self.index.validate())
+            .map_err(PyValueError::new_err)?;
+        self.loading = false;
+        Ok(())
+    }
+
     fn candidates(&self, py: Python<'_>, query: Vec<f32>, ef: usize) -> PyResult<Vec<i64>> {
+        if self.loading {
+            return Err(PyValueError::new_err("incomplete snapshot"));
+        }
         if query.len() != self.dim {
             return Err(PyValueError::new_err("wrong dimension"));
         }

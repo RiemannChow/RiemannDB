@@ -188,6 +188,79 @@ impl Graph {
         }
     }
 
+    // Only topology is persisted. IDs and vectors are read from the same SQLite
+    // snapshot and bound to these bytes by the cache digest in the SDK.
+    pub fn encode(&self, start: usize, count: usize) -> Result<Vec<u8>, &'static str> {
+        let end = start.checked_add(count).ok_or("invalid range")?;
+        let nodes = self.nodes.get(start..end).ok_or("invalid range")?;
+        let mut bytes = Vec::new();
+        for node in nodes {
+            bytes.push(node.links.len() as u8);
+            for layer in &node.links {
+                bytes.push(layer.len() as u8);
+                for &target in layer {
+                    bytes.extend(
+                        u32::try_from(target)
+                            .map_err(|_| "graph too large")?
+                            .to_le_bytes(),
+                    );
+                }
+            }
+        }
+        Ok(bytes)
+    }
+
+    pub fn restore_node(
+        &mut self,
+        id: i64,
+        vector: Vec<f32>,
+        bytes: &mut &[u8],
+    ) -> Result<(), &'static str> {
+        let levels = bytes.split_off_first().ok_or("missing levels")?.to_owned() as usize;
+        if !(1..=17).contains(&levels) {
+            return Err("invalid levels");
+        }
+        let mut links = Vec::with_capacity(levels);
+        for layer in 0..levels {
+            let n = bytes.split_off_first().ok_or("missing degree")?.to_owned() as usize;
+            if n > if layer == 0 { 2 * M } else { M } {
+                return Err("invalid degree");
+            }
+            let data = bytes.split_off(..4 * n).ok_or("missing edges")?;
+            links.push(
+                data.as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|&x| u32::from_le_bytes(x) as usize)
+                    .collect(),
+            );
+        }
+        let i = self.nodes.len();
+        if i == 0 || levels > self.nodes[self.entry].links.len() {
+            self.entry = i;
+        }
+        self.nodes.push(Node { id, vector, links });
+        Ok(())
+    }
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        for (i, node) in self.nodes.iter().enumerate() {
+            for (layer, edges) in node.links.iter().enumerate() {
+                for &target in edges {
+                    if i == target
+                        || !self
+                            .nodes
+                            .get(target)
+                            .is_some_and(|n| n.links.len() > layer)
+                    {
+                        return Err("invalid neighbor");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn search(&self, q: &[f32], ef: usize) -> Vec<i64> {
         if self.nodes.is_empty() || ef == 0 {
             return Vec::new();
@@ -222,6 +295,27 @@ mod tests {
                     .all(|&j| graph.nodes[j].links.len() > layer && i != j));
             }
         }
+    }
+
+    #[test]
+    fn snapshot_roundtrip_and_invalid_edges() {
+        let mut a = Graph::new();
+        let mut b = Graph::new();
+        for i in 0..100 {
+            a.insert(i, vec![i as f32 / 100., 0.1]);
+        }
+        let data = a.encode(0, 100).unwrap();
+        let mut bytes = data.as_slice();
+        for node in &a.nodes {
+            b.restore_node(node.id, node.vector.clone(), &mut bytes)
+                .unwrap();
+        }
+        assert!(bytes.is_empty());
+        b.validate().unwrap();
+        assert_eq!(a.search(&[1., 0.], 10), b.search(&[1., 0.], 10));
+        b.nodes[0].links[0].push(100);
+        assert!(b.validate().is_err());
+        assert!(b.restore_node(0, vec![], &mut &[1u8, 1, 0][..]).is_err());
     }
 
     #[test]

@@ -27,3 +27,15 @@ Each row reports milliseconds per search, measured on an x86_64 Mac with CPython
 - Use `--rows`, `--dim`, `--queries`, `--seed` and `--k` for other workloads. The fixture runs in RAM before backup. Allow additional memory for a float32 vector and graph links per indexed row.
 
 These small synthetic runs illustrate the sensitivity to data distribution. They do not predict on-device latency, write throughput or recall with selective filters, mixed memory strengths, compressed vectors or concurrent traffic. Repeat on the target hardware with representative data before enabling approximate mode.
+
+## Device workloads
+
+Run from the checkout with the matching native extension. Allow several GiB of temporary disk space for the million-row workload.
+
+```bash
+python -m benchmarks.edge --rows 1000000 --dim 512 --batch 2000
+python -m benchmarks.soak --cycles 500
+```
+
+- [Million-row development run](results/million.json) on x86_64 macOS. A 16 MiB cache target and full durability settings produced a 4.24 GB file after 518.9 seconds of ingestion including synthetic data generation. Median exact Top-10 latency over five calls was 6.12 ms for the most recent 1,000 rows and 11.21 s for all rows. This run used the v0.4 development SDK with the unchanged v0.3 Rust exact scorer before the native version bump. It measured neither HNSW nor recall. Use time or space filters when feasible.
+- [Restart workload](results/soak.json) with 500 reopen cycles, 32,000 synthetic observations, repeated event IDs, concurrent reads and integrity checks. The simulated clock advances by 15 seconds per cycle. Wall time was about 185 seconds. The test checks behavior across aging and restarts and does not establish long-term hardware reliability.

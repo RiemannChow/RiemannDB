@@ -2,15 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
 import heapq
 import math
 import sqlite3
+import struct
 from dataclasses import dataclass
 from types import ModuleType
 from typing import Any
 
 from . import codec
 from .model import Point, Policy
+from .retention import CapacityError
 
 try:
     import riemanndb_native as _native
@@ -23,9 +26,9 @@ def select_backend(name: str) -> ModuleType | None:
         raise ValueError("backend must be auto, python or rust")
     if name == "python":
         return None
-    if _native is None or not getattr(_native, "__version__", "").startswith("0.3."):
+    if _native is None or not getattr(_native, "__version__", "").startswith("0.4."):
         if name == "rust":
-            raise RuntimeError("install riemanndb-native 0.3.x from ./native for Rust search")
+            raise RuntimeError("install riemanndb-native 0.4.x from ./native for Rust search")
         return None
     return _native
 
@@ -35,22 +38,101 @@ class Index:
     graph: Any
     cutoff: int
     count: int
+    reserved: int
 
 
-def build(db: sqlite3.Connection, native: ModuleType | None, space: str) -> Index:
+def _reservation(count, dimensions, available):
+    # Charge float32 data plus a link/allocator allowance, including a live old
+    # graph during replacement. This is admission control, not a process RSS cap.
+    reserved = count * (4 * dimensions + 1024)
+    if available is not None and reserved > available:
+        raise CapacityError(
+            "graph exceeds index budget; drop unused indexes or use exact search"
+        )
+    return reserved
+
+
+def _hash_rows(digest, batch):
+    for key, blob in batch:
+        digest.update(struct.pack("<QI", key, len(blob)))
+        digest.update(blob)
+
+
+def build(
+    db: sqlite3.Connection,
+    native: ModuleType | None,
+    space: str,
+    *,
+    available: int | None,
+    persist: bool = False,
+    load: bool = False,
+) -> Index:
     if not native:
         raise RuntimeError("HNSW requires the Rust backend")
     row = db.execute("SELECT dimensions FROM spaces WHERE name=?", (space,)).fetchone()
     if not row:
         raise ValueError(f"unknown embedding space: {space!r}")
-    graph = native.Hnsw(row[0])
-    rows = db.execute("SELECT id,vector FROM memories WHERE space=? ORDER BY id", (space,))
-    count = cutoff = 0
+    dim = row[0]
+    if load:
+        snapshot = db.execute(
+            "SELECT cutoff,nodes,digest FROM graph_cache WHERE space=?", (space,)
+        ).fetchone()
+        if not snapshot:
+            raise LookupError("no persisted vector index")
+        cutoff, count, expected = snapshot
+    else:
+        cutoff, count = db.execute(
+            "SELECT coalesce(max(id),0),count(*) FROM memories WHERE space=?", (space,)
+        ).fetchone()
+    reserved = _reservation(count, dim, available)
+    graph = native.Hnsw(dim)
+    digest = hashlib.sha256(
+        b"RiemannDB HNSW v1" + struct.pack("<Iqq", dim, cutoff, count) + space.encode()
+    )
+    topology = hashlib.sha256()
+    if persist:
+        db.execute("DELETE FROM graph_cache WHERE space=?", (space,))
+        db.execute("INSERT INTO graph_cache VALUES(?,?,?,?)", (space, cutoff, count, b""))
+    rows = db.execute(
+        "SELECT id,vector FROM memories NOT INDEXED WHERE space=? AND id<=? ORDER BY id",
+        (space, cutoff),
+    )
+    offset = seq = 0
     while batch := rows.fetchmany(128):
-        graph.extend([(r[0], r[1]) for r in batch])
-        cutoff = batch[-1][0]
-        count += len(batch)
-    return Index(graph, cutoff, count)
+        pairs = [(r[0], r[1]) for r in batch]
+        if load:
+            if offset + len(batch) > count:
+                raise ValueError("invalid vector index count")
+            entry = db.execute(
+                "SELECT links FROM graph_chunks WHERE space=? AND seq=?", (space, seq)
+            ).fetchone()
+            if not entry:
+                raise ValueError("incomplete vector index")
+            links = entry[0]
+            graph.restore_chunk(pairs, links)
+            topology.update(links)
+        else:
+            graph.extend(pairs)
+        if persist or load:
+            _hash_rows(digest, pairs)
+        offset += len(batch)
+        seq += 1
+    if persist:
+        # Later insertions add reverse edges to earlier chunks. Only serialize
+        # when all layers have reached their final topology.
+        for seq, start in enumerate(range(0, count, 128)):
+            links = bytes(graph.links(start, min(128, count - start)))
+            db.execute("INSERT INTO graph_chunks VALUES(?,?,?)", (space, seq, links))
+            topology.update(links)
+    digest.update(topology.digest())
+    if load:
+        if offset != count or digest.digest() != expected:
+            raise ValueError("stale or damaged vector index; rebuild it")
+        graph.finish_restore()
+    topology = hashlib.sha256()
+    if persist:
+        db.execute("UPDATE graph_cache SET digest=? WHERE space=?", (digest.digest(), space))
+    return Index(graph, cutoff, count, reserved)
 
 
 def score(strength: float, similarity: float | None) -> float:

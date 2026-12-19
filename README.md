@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.3.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.4.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -41,7 +41,7 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 
 ## How it works
 
-| Capability | Behavior in v0.3.0 |
+| Capability | Behavior in v0.4.0 |
 | --- | --- |
 | Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
 | Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |
@@ -56,17 +56,21 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 
 Exact search works with the standard library. To accelerate it, run `python -m pip install ./native` in the checkout with Rust 1.88+ and CPython 3.10+. The default `backend="auto"` uses the installed extension when available. Set `backend="python"` or `backend="rust"` to require a specific implementation.
 
-To opt in to approximate search after ingesting vectors, call `db.build_vector_index("demo")` and then `db.search(vector=[1, 0, 0], space="demo", approximate=True)`. HNSW uses extra RAM per connection. Rebuild after reopening or a large batch of changes. New rows are scored exactly and SQLite rechecks filters and visibility. Use exact search when every match matters.
+To opt in to approximate search after ingesting vectors, call `db.build_vector_index("demo")` and then `db.search(vector=[1, 0, 0], space="demo", approximate=True)`. HNSW uses extra RAM per connection. Pass `persist=True` when building, then call `db.load_vector_index("demo")` after reopening. Rebuild if indexed vectors are deleted or quantized. New rows are scored exactly and SQLite rechecks filters and visibility. Use exact search when every match matters.
 
 [Integration guide](https://riemannchow.github.io/RiemannDB/#vector-search) · [Latency and recall benchmarks](benchmarks/README.md)
 
 ## Reliability and recovery
 
-Opening a v0.1 file performs a transactional, one-way schema upgrade. Back up a closed v0.1 database before updating. The first open reads existing media to establish checksums. SQLite handles hot-journal recovery. Use a reliable local filesystem and storage that honors flushes.
+Opening a v0.1–v0.3 database upgrades it to format 3 in a one-way transaction. Back up the closed database first. Upgrading v0.1 also reads existing media to establish checksums. SQLite handles hot-journal recovery. Use a reliable local filesystem and storage that honors flushes.
 
 Pass `source` and `event_id` to `remember()` to make retries idempotent. The same observation returns its original ID. Different content raises `EventConflictError`. Removed events raise `EventGoneError` within the configured retry window, measured from first ingestion (30 days by default). A deleted fact stays unknown until a strictly newer observation arrives.
 
 Call `db.check_integrity()` for deep verification or `db.health_check()` for a summary. Use `db.backup("snapshot.db")` and `MemoryDB.restore("snapshot.db", "restored.db")` with **new paths** on a filesystem supporting hard links. Both operations verify the snapshot before publishing it. Run `db.rebuild_indexes()` to repair derived text and spatial indexes. Keep a separate verified backup for primary data loss. [Recovery guide](https://riemannchow.github.io/RiemannDB/#recovery)
+
+## Device resources
+
+Use `ResourceLimits` to set a main file page cap, SQLite cache target and HNSW reservation budget per connection. Optional warm and archive stages compress media without changing its contents. Commit observations together with `remember_many()`. On a file database, call `start_maintenance(interval_s=60, batch_size=64)` to schedule work and `resource_usage()` to inspect tiers and budgets. [Resource guide](https://riemannchow.github.io/RiemannDB/#resources)
 
 ## Storage and limits
 
@@ -74,7 +78,7 @@ A new database defaults to `Policy(budget_bytes=64*1024*1024, half_life_s=259200
 
 The budget counts 128 estimated bytes per record plus UTF-8 fields, vectors and media. SQLite pages, indexes, journals and temporary files require additional disk space. Run `compact()` when idle and with scratch space available. Deletion does not guarantee secure erasure. Protect the unencrypted file with OS permissions and disk encryption as needed.
 
-Exact vector search scans filtered candidates. Run writes and `maintain()` outside real-time control loops. There is no background scheduler. Target a Python-capable controller or companion computer. Bare-metal MCUs are outside the current scope.
+Exact vector search scans filtered candidates. Run writes and `maintain()` outside real-time control loops. Background maintenance is opt-in. Target a Python-capable controller or companion computer. Bare-metal MCUs are outside the current scope.
 
 ## Documentation
 

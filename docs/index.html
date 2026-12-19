@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.3.0</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.4.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-0.3.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-0.4.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -177,7 +177,7 @@ with MemoryDB(":memory:") as db:
                      reinforce=False)
     print([(m.text, m.current) for m in rows])</code></pre>
 <h3>Entirely local execution</h3>
-<p>The SDK makes no network requests, downloads no models and starts no background services. Use one connection per thread. SQLite serializes writes. Pass <code>reinforce=False</code> to inspect results without taking a write lock for reinforcement.</p>
+<p>The SDK makes no network requests, downloads no models and keeps background maintenance off by default. Use one connection per thread. SQLite serializes writes. Pass <code>reinforce=False</code> to inspect results without taking a write lock for reinforcement.</p>
 <h3>Compression under a storage budget</h3>
 <p>By default, a record becomes eligible for cold storage after seven days without reinforcement. Each float32 vector is scaled by its peak absolute value and quantized to int8. Its vector bytes shrink by 75% with a possible change in similarity. Attachments use lossless zlib only if the result is smaller.</p>
 <p>Under pressure, the oldest untouched records cool first. Eviction then favors removing historical versions before current ones, starting with the weakest in each group. Pins prevent automatic deletion. If the new row itself must be evicted or pins exceed the budget, the write raises <code>CapacityError</code> and rolls back.</p>
@@ -222,7 +222,7 @@ with MemoryDB("edge.db", policy=policy) as db:
 <h2>Python API</h2>
 <p>Import <code>MemoryDB</code>, <code>Memory</code>, <code>Policy</code> and <code>CapacityError</code> from <code>riemanndb</code>. <a href="https://github.com/RiemannChow/RiemannDB/blob/main/riemanndb/database.py">View full signatures ↗</a></p>
 <dl>
-<dt id="api-MemoryDB">MemoryDB(path, *, policy=None, backend="auto", clock=time.time)</dt>
+<dt id="api-MemoryDB">MemoryDB(path, *, policy=None, backend="auto", limits=None, clock=time.time)</dt>
 <dd>Open a file or <code>":memory:"</code>. Use a context manager or call <code>close()</code>. Pass a clock returning seconds for repeatable tests.</dd>
 <dt id="api-remember">remember(text, **options) → int</dt>
 <dd>Append an observation and return its ID. Options include <code>modality="text"</code>, <code>payload=b""</code>, <code>metadata</code>, <code>episode</code>, <code>vector</code>, <code>space="default"</code>, <code>observed_at</code>, <code>position=(x,y,z)</code>, <code>frame="map"</code>, <code>fact</code>, <code>importance=0.5</code>, <code>confidence=1</code> and <code>pinned=False</code>. Use finite nonzero vectors with 1 to 16,384 dimensions.</dd>
@@ -260,7 +260,7 @@ with MemoryDB(":memory:") as db:
     print(db.backend, matches[0].text)  # Frame 0</code></pre>
 <p>Call <code>build_vector_index(space="default")</code> once per connection and model space. It returns the number of indexed vectors. Set <code>approximate=True</code> only after building an index. Increase <code>ef_search</code> (1–768, default 512) to consider more candidates at a higher latency.</p>
 <p>HNSW selects candidates by cosine similarity. The SDK rechecks all filters and scores newer inserts exactly. Final ranking weights normalized similarity at 80% and memory strength at 20%. If too few matches survive, the SDK scans the filtered set. Approximate search can miss important memories. Keep exact mode for complete rankings.</p>
-<p>Budget extra RAM for four bytes per dimension per vector plus graph links. Deleted observations disappear from subsequent queries, but old vectors can remain in each connection’s index. Use <code>drop_vector_index("cam")</code>, rebuild or close to release it. Rebuild on reopen and after bulk ingestion or compression.</p>
+<p>Budget extra RAM for four bytes per dimension per vector plus graph links. Deleted observations disappear from subsequent queries, but old vectors can remain in each connection’s index. Use <code>drop_vector_index("cam")</code>, rebuild or close to release it. Use <code>build_vector_index("cam", persist=True)</code> to save topology in SQLite. After reopening, <code>load_vector_index("cam")</code> reads vectors and validates the graph. A missing cache raises LookupError. Deleting or quantizing indexed vectors or damaging the graph raises ValueError on load. Rebuild or query exactly. Use <code>drop_vector_index("cam", persistent=True)</code> to remove the saved cache too.</p>
 <p><a href="https://github.com/RiemannChow/RiemannDB/blob/main/benchmarks/README.md">Reproduce the benchmark ↗</a>　P95 latency and recall for 20 warm Top-10 queries per dataset on an x86_64 Mac. Each dataset contains 10,000 synthetic 512-dimensional vectors. Measure again with your encoder on the target device.</p>
 <table><thead><tr><th>Metric</th><th>Clustered</th><th>Uniform</th></tr></thead>
 <tbody>
@@ -269,8 +269,24 @@ with MemoryDB(":memory:") as db:
 <tr><td>HNSW P95</td><td>8.4 ms</td><td>10.1 ms</td></tr>
 <tr><td>HNSW Recall@10</td><td>100%</td><td>97%</td></tr>
 </tbody></table>
+<h3 id="resources">Device budgets and tiered maintenance</h3>
+<p>Set resource limits per connection. Set the logical budget and tier ages once in the stored <code>Policy</code>. The dictionaries passed to <code>remember_many()</code> share an ingestion time and commit together. Any error rolls back the batch.</p>
+<pre><code class="python">from riemanndb import MemoryDB, Policy, ResourceLimits
+
+limits = ResourceLimits(database_bytes=256 * 1024**2,
+                        cache_bytes=4 * 1024**2,
+                        index_bytes=16 * 1024**2)
+policy = Policy(warm_after_s=3600, cold_after_s=86400,
+                archive_after_s=30 * 86400)
+with MemoryDB("field.db", limits=limits, policy=policy) as db:
+    db.start_maintenance(interval_s=60, batch_size=32)
+    keys = db.remember_many([{"text": "Door"}, {"text": "Steps"}])
+    print(db.resource_usage()["tiers"])</code></pre>
+<p><code>database_bytes</code> caps the main file at whole pages. SQLite rejects writes that need more pages. Leave space for journals, backups and temporary files. Apply the cap on every connection. <code>cache_bytes</code> sets a per-connection cache target. <code>index_bytes</code> charges 4 × dimensions + 1024 bytes per node, including the old graph during replacement. Excess reservations raise CapacityError. Queries, decompression and Python objects use additional RAM.</p>
+<p>Hot records retain full precision. Warm records try fast lossless media compression. Cold records use int8 vectors. Archive tries higher media compression. Only smaller payloads replace originals. Warm and archive are optional. Reinforcement delays future transitions without reversing quantization. Inspect <code>Memory.tier</code> to see the stored stage.</p>
+<p>On file databases, a worker uses a separate connection. Closing or calling <code>stop_maintenance()</code> joins it and reports errors. For manual scheduling, use <code>maintain(max_rows=32)</code>. The batch limits cleanup and tier transitions. Writes still expire records and enforce capacity synchronously. A single large payload can take longer than the requested interval.</p>
 <h3 id="recovery">Reliability and recovery</h3>
-<p>First open upgrades v0.1 files in one transaction and computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
+<p>Opening a v0.1–v0.3 database upgrades it to format 3 in one transaction. Upgrading v0.1 also computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
 <p>Pass <code>event_id</code> to enable deduplication. The default <code>source</code> is default. Identical retries return the original ID. Reusing a key with different content raises EventConflictError. Removed events raise EventGoneError within the retry window starting at ingestion. After head removal, observations with equal or earlier timestamps remain historical. Pre-upgrade deletions cannot be reconstructed.</p>
 <pre><code class="python">from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -287,7 +303,7 @@ with TemporaryDirectory() as work:
     with MemoryDB(restored) as copy:
         assert copy.check_integrity()
         assert copy.get(key).text == "Door"</code></pre>
-<p>Use trusted format-v2 snapshots. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
+<p>Restore trusted format 2 or 3 snapshots. Only the restored copy is upgraded. Backup and restore only publish new files on filesystems supporting hard links. <code>health_check()</code> reports SQLite quick-check status, allocated page bytes and logical usage. <code>check_integrity()</code> verifies foreign keys, text and spatial indexes, media checksums and accounting, raising on failure. Preserve the original file before <code>rebuild_indexes()</code>. Deep checks and rebuilds take the write lock. Deduplication adds 64 logical bytes per live event. Retired event digests, fact markers and indexes use additional disk space.</p>
 </section>
 <section id="limits">
 <div class="kicker">Guide &nbsp;/&nbsp; 07</div>

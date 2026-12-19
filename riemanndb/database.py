@@ -14,6 +14,7 @@ from typing import Any
 
 from . import codec, events, recovery, retention, retrieval, schema
 from .model import Memory, Point, Policy, finite, priority, unit
+from .resources import MaintenanceWorker, ResourceLimits
 
 
 def _name(value: str, field: str) -> str:
@@ -40,14 +41,18 @@ class MemoryDB:
         *,
         policy: Policy | None = None,
         backend: str = "auto",
+        limits: ResourceLimits | None = None,
         clock: Callable[[], float] = time.time,
     ):
         self._native = retrieval.select_backend(backend)
         self._indexes: dict[str, retrieval.Index] = {}
+        self._worker: MaintenanceWorker | None = None
+        self.limits = limits or ResourceLimits()
         self._clock = clock
         self._db = sqlite3.connect(path, timeout=5, isolation_level=None)
         self._db.row_factory = sqlite3.Row
         try:
+            self.limits.apply(self._db)
             self._db.execute("PRAGMA foreign_keys=ON")
             self._db.execute("PRAGMA synchronous=EXTRA")
             self._db.execute("PRAGMA fullfsync=ON")
@@ -65,8 +70,7 @@ class MemoryDB:
                         "INSERT INTO config(id,policy) VALUES(1,?)",
                         (json.dumps(asdict(policy or Policy())),),
                     )
-                if version in (0, 1):
-                    schema.migrate(self._db)
+                schema.migrate(self._db)
                 schema.verify_format(self._db)
                 saved = self._db.execute("SELECT policy FROM config").fetchone()[0]
                 self.policy = Policy(**json.loads(saved))
@@ -94,24 +98,92 @@ class MemoryDB:
         self.close()
 
     def close(self) -> None:
-        self._indexes.clear()
-        self._db.close()
+        try:
+            self.stop_maintenance()
+        finally:
+            self._indexes.clear()
+            self._db.close()
+
+    def start_maintenance(self, *, interval_s: float = 60, batch_size: int = 64) -> None:
+        """Offload age-based transitions to a dedicated file connection."""
+        if self._worker is not None:
+            raise RuntimeError("maintenance already started")
+        path = self._db.execute("PRAGMA database_list").fetchone()[2]
+        if not path:
+            raise ValueError("background maintenance requires a file-backed database")
+        self._worker = MaintenanceWorker(
+            lambda: MemoryDB(path, clock=self._clock, limits=self.limits, backend="python"),
+            interval_s,
+            batch_size,
+        )
+
+    def stop_maintenance(self) -> None:
+        """Wait for any active batch and propagate background errors."""
+        if self._worker:
+            worker, self._worker = self._worker, None
+            worker.stop()
+
+    def resource_usage(self) -> dict:
+        """Report per-connection targets, graph reservations and physical page usage."""
+        if self._worker:
+            self._worker.check()
+        with self._transaction(write=False) as db:
+            page = db.execute("PRAGMA page_size").fetchone()[0]
+            cache = db.execute("PRAGMA cache_size").fetchone()[0]
+            tiers = dict.fromkeys(retention.TIERS, 0)
+            for stage, count in db.execute(
+                "SELECT stage,count(*) FROM memories GROUP BY stage"
+            ):
+                tiers[retention.TIERS[stage]] = count
+            return {
+                "tiers": tiers,
+                "page_bytes": page * db.execute("PRAGMA page_count").fetchone()[0],
+                "database_limit_bytes": page
+                * db.execute("PRAGMA max_page_count").fetchone()[0],
+                "cache_target_bytes": cache * page if cache >= 0 else -cache * 1024,
+                "index_reserved_bytes": sum(i.reserved for i in self._indexes.values()),
+                "index_limit_bytes": self.limits.index_bytes,
+                "maintenance_passes": self._worker.passes if self._worker else None,
+            }
 
     @property
     def backend(self) -> str:
         """The active exact-scoring backend."""
         return "rust" if self._native else "python"
 
-    def build_vector_index(self, space: str = "default") -> int:
-        """Replace this connection's HNSW snapshot for one space. Return its row count."""
-        with self._transaction(write=False) as db:
-            index = retrieval.build(db, self._native, _name(space, "space"))
+    def _prepare_index(self, space, *, persist=False, load=False):
+        available = self.limits.index_bytes
+        if available is not None:
+            available -= sum(i.reserved for i in self._indexes.values())
+        with self._transaction(write=persist) as db:
+            index = retrieval.build(
+                db,
+                self._native,
+                _name(space, "space"),
+                available=available,
+                persist=persist,
+                load=load,
+            )
         self._indexes[space] = index
         return index.count
 
-    def drop_vector_index(self, space: str = "default") -> bool:
-        """Release a connection-local snapshot without changing SQLite."""
-        return self._indexes.pop(space, None) is not None
+    def build_vector_index(self, space: str = "default", *, persist: bool = False) -> int:
+        """Build HNSW and optionally store the topology in the same database."""
+        return self._prepare_index(space, persist=persist)
+
+    def load_vector_index(self, space: str = "default") -> int:
+        """Verify and restore topology. Rebuild after deletion or vector changes."""
+        return self._prepare_index(space, load=True)
+
+    def drop_vector_index(self, space: str = "default", *, persistent: bool = False) -> bool:
+        """Release this connection's graph. Optionally also remove the saved cache."""
+        removed = False
+        if persistent:
+            with self._transaction() as db:
+                removed = bool(
+                    db.execute("DELETE FROM graph_cache WHERE space=?", (space,)).rowcount
+                )
+        return self._indexes.pop(space, None) is not None or removed
 
     def _dimensions(self, space: str, length: int, *, create: bool):
         _name(space, "space")
@@ -125,6 +197,78 @@ class MemoryDB:
 
     def remember(
         self,
+        text: str,
+        *,
+        modality: str = "text",
+        payload: bytes = b"",
+        metadata: dict[str, Any] | None = None,
+        episode: str | None = None,
+        vector: Iterable[float] | None = None,
+        space: str = "default",
+        observed_at: float | None = None,
+        position: Point | None = None,
+        frame: str = "map",
+        fact: str | None = None,
+        confidence: float = 1,
+        importance: float = 0.5,
+        pinned: bool = False,
+        source: str = "default",
+        event_id: str | None = None,
+    ) -> int:
+        """Append one observation and return its durable id.
+
+        A fact names a single-valued property. The largest (observed_at,
+        confidence, id) wins. Late observations are kept as history.
+        """
+        with self._transaction() as db:
+            now = self._before_write(db)
+            return self._insert(
+                db,
+                now,
+                text=text,
+                modality=modality,
+                payload=payload,
+                metadata=metadata,
+                episode=episode,
+                vector=vector,
+                space=space,
+                observed_at=observed_at,
+                position=position,
+                frame=frame,
+                fact=fact,
+                confidence=confidence,
+                importance=importance,
+                pinned=pinned,
+                source=source,
+                event_id=event_id,
+            )
+
+    def _before_write(self, db):
+        if self._worker:
+            self._worker.check()
+        now = finite(self._clock(), "clock")
+        retention.expire(db, self.policy, now)
+        return now
+
+    def remember_many(self, observations: Iterable[dict]) -> list[int]:
+        """Commit a batch with a common ingestion time or roll back every write."""
+        with self._transaction() as db:
+            now = self._before_write(db)
+            keys = [self._insert(db, now, **observation) for observation in observations]
+            for start in range(0, len(keys), 500):
+                chunk = set(keys[start : start + 500])
+                marks = ",".join("?" for _ in chunk)
+                if db.execute(
+                    f"SELECT count(*) FROM memories WHERE id IN ({marks})", tuple(chunk)
+                ).fetchone()[0] != len(chunk):
+                    raise retention.CapacityError("batch displaced an earlier observation")
+            return keys
+
+    def _insert(
+        self,
+        db,
+        now,
+        /,
         text: str,
         *,
         modality: str = "text",
@@ -203,54 +347,51 @@ class MemoryDB:
             )
             size += 64
 
-        with self._transaction() as db:
-            now = finite(self._clock(), "clock")
-            retention.expire(db, self.policy, now)
-            if event_key is not None:
-                existing = events.lookup(db, event_key, fingerprint)
-                if existing is not None:
-                    return existing
-            observed = now if observed_at is None else observed_at
-            expires = self.policy.expiry(base, now, pinned)
-            if embedding:
-                self._dimensions(space, len(embedding), create=True)
-            active = fact is None or events.choose_head(db, fact, observed, confidence)
-            cursor = db.execute(
-                """INSERT INTO memories
-                (text,modality,observed,x,y,z,frame,episode,metadata,fact,active,confidence,
-                 importance,pinned,touched,base,expires,space,vector,size,digest,event_key,fingerprint,received)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (
-                    text,
-                    modality,
-                    observed,
-                    *xyz,
-                    frame,
-                    episode,
-                    meta,
-                    fact,
-                    active,
-                    confidence,
-                    importance,
-                    pinned,
-                    now,
-                    base,
-                    expires,
-                    model,
-                    blob,
-                    size,
-                    checksum,
-                    event_key,
-                    fingerprint,
-                    now if event_key else None,
-                ),
-            )
-            key = cursor.lastrowid
-            db.execute("INSERT INTO words(rowid,body) VALUES(?,?)", (key, codec.tokens(text)))
-            if payload:
-                db.execute("INSERT INTO media(id,payload) VALUES(?,?)", (key, payload))
-            retention.maintain(db, self.policy, now, writing=key)
-            return key
+        if event_key is not None:
+            existing = events.lookup(db, event_key, fingerprint)
+            if existing is not None:
+                return existing
+        observed = now if observed_at is None else observed_at
+        expires = self.policy.expiry(base, now, pinned)
+        if embedding:
+            self._dimensions(space, len(embedding), create=True)
+        active = fact is None or events.choose_head(db, fact, observed, confidence)
+        cursor = db.execute(
+            """INSERT INTO memories
+            (text,modality,observed,x,y,z,frame,episode,metadata,fact,active,confidence,
+             importance,pinned,touched,base,expires,space,vector,size,digest,event_key,fingerprint,received)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+            (
+                text,
+                modality,
+                observed,
+                *xyz,
+                frame,
+                episode,
+                meta,
+                fact,
+                active,
+                confidence,
+                importance,
+                pinned,
+                now,
+                base,
+                expires,
+                model,
+                blob,
+                size,
+                checksum,
+                event_key,
+                fingerprint,
+                now if event_key else None,
+            ),
+        )
+        key = cursor.lastrowid
+        db.execute("INSERT INTO words(rowid,body) VALUES(?,?)", (key, codec.tokens(text)))
+        if payload:
+            db.execute("INSERT INTO media(id,payload) VALUES(?,?)", (key, payload))
+        retention.maintain(db, self.policy, now, writing=key, defer=self._worker is not None)
+        return key
 
     def _snapshot(self, row: sqlite3.Row, now: float, similarity: float | None) -> Memory:
         strength = self.policy.strength(row["base"], row["touched"], now)
@@ -276,6 +417,7 @@ class MemoryDB:
             space=row["space"],
             cold=bool(row["cold"]),
             size_bytes=row["size"],
+            tier=retention.TIERS[row["stage"]],
         )
 
     def search(
@@ -406,10 +548,14 @@ class MemoryDB:
         with self._transaction() as db:
             return db.execute("DELETE FROM memories WHERE id=?", (key,)).rowcount == 1
 
-    def maintain(self) -> dict[str, int]:
+    def maintain(self, *, max_rows: int | None = None) -> dict[str, int]:
         """Run the same expiration, cooling and pressure pass as a write."""
+        if max_rows is not None and (type(max_rows) is not int or not 0 < max_rows < 2**63):
+            raise ValueError("max_rows must be a positive integer")
         with self._transaction() as db:
-            return retention.maintain(db, self.policy, finite(self._clock(), "clock"))
+            return retention.maintain(
+                db, self.policy, finite(self._clock(), "clock"), max_rows=max_rows
+            )
 
     def stats(self) -> dict[str, int]:
         """Resident records, including expired ones awaiting cleanup."""

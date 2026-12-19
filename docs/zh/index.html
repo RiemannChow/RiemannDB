@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v0.3.0</div>
+    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v0.4.0</div>
     <h1>让机器人<br>记住身边的世界<em>.</em></h1>
     <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
     <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
@@ -85,7 +85,7 @@ python3 -m unittest discover -v</code></pre>
       <pre><code># 开发机
 python -m pip wheel --no-deps . -w dist
 # 设备端，进入复制来的 wheel 所在目录
-python -m pip install --no-index riemanndb-0.3.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-0.4.0-py3-none-any.whl</code></pre>
       <h3>写入并找回第一条记忆</h3>
       <pre><code class="python">from riemanndb import MemoryDB
 
@@ -176,7 +176,7 @@ with MemoryDB(":memory:") as db:
                      reinforce=False)
     print([(m.text, m.current) for m in rows])</code></pre>
       <h3>完全本地运行</h3>
-      <p>SDK 不发网络请求，不下载模型，不启动后台服务。每个线程独立打开连接。通过 SQLite 事务串行化写入。查询需要只读时使用 <code>reinforce=False</code>，避免因强化占用写锁。</p>
+      <p>SDK 不发网络请求，不下载模型，默认关闭后台维护。每个线程独立打开连接。通过 SQLite 事务串行化写入。查询需要只读时使用 <code>reinforce=False</code>，避免因强化占用写锁。</p>
       <h3>有限空间下的长期压缩</h3>
       <p>默认 7 天未强化的记录转为冷数据。向量按各自的最大绝对值缩放，从 float32 量化为 int8，向量字节数减少 75%，相似度可能轻微变化。附件仅在 zlib 压缩后更小时替换，读回原始内容。</p>
       <p>超出预算时提前压缩，先处理最久未强化的记录。如果仍超额，优先淘汰旧版本，再按强度从低到高淘汰。固定记录不会自动删除。如果必须淘汰刚写入的记录或突破固定记录的预算，抛出 <code>CapacityError</code> 并回滚整笔写入。</p>
@@ -221,7 +221,7 @@ with MemoryDB("edge.db", policy=policy) as db:
 <h2>Python API 参考</h2>
 <p>模块 <code>riemanndb</code> 导出 <code>MemoryDB</code>、<code>Memory</code>、<code>Policy</code> 和 <code>CapacityError</code>。查看 <a href="https://github.com/RiemannChow/RiemannDB/blob/main/riemanndb/database.py">完整函数签名 ↗</a></p>
       <dl>
-        <dt id="api-MemoryDB">MemoryDB(path, *, policy=None, backend="auto", clock=time.time)</dt>
+        <dt id="api-MemoryDB">MemoryDB(path, *, policy=None, backend="auto", limits=None, clock=time.time)</dt>
         <dd>打开文件或 <code>":memory:"</code>。支持 with 自动关闭，也可调用 <code>close()</code>。clock 返回秒数，可注入测试时钟。</dd>
         <dt id="api-remember">remember(text, **options) → int</dt>
         <dd>返回写入 ID。可选 <code>modality="text"</code>、<code>payload=b""</code>、<code>metadata</code>、<code>episode</code>、<code>vector</code>、<code>space="default"</code>、<code>observed_at</code>、<code>position=(x,y,z)</code>、<code>frame="map"</code>、<code>fact</code>、<code>importance=0.5</code>、<code>confidence=1</code>、<code>pinned=False</code>。向量须为 1 到 16384 维的有限非零向量。</dd>
@@ -230,7 +230,7 @@ with MemoryDB("edge.db", policy=policy) as db:
         <dt id="api-get">get(key) → Memory | None</dt><dd>按 ID 查看当前或历史记录，不强化。已过期或不存在时返回 None。</dd>
         <dt id="api-read_payload">read_payload(key) → bytes</dt><dd>按需解压并读取附件。没有附件时返回空字节串，已过期或不存在时抛出 KeyError。</dd>
         <dt id="api-forget">forget(key) → bool</dt><dd>删除指定记录、持久化索引项与附件，包含固定记录。返回是否成功删除。</dd>
-        <dt id="api-maintain">maintain() → dict</dt><dd>主动执行一次维护，返回 expired、cooled、saved_bytes 和 evicted。没有后台定时线程。</dd>
+        <dt id="api-maintain">maintain() → dict</dt><dd>主动执行一次维护，返回 expired、cooled、saved_bytes 和 evicted。可选后台分批执行。</dd>
         <dt id="api-stats">stats() → dict</dt><dd>查看 records、cold、used_bytes 和 budget_bytes。统计包含等待清理的过期记录。</dd>
         <dt id="api-compact">compact() → None</dt><dd>使用 VACUUM 重建文件，归还空闲页。会占用写锁和额外临时空间。</dd>
       </dl>
@@ -259,7 +259,7 @@ with MemoryDB(":memory:") as db:
     print(db.backend, matches[0].text)  # Frame 0</code></pre>
 <p>每个连接按模型空间调用 <code>build_vector_index(space="default")</code>，返回索引的向量数。<code>approximate=True</code> 需要先建索引。<code>ef_search</code> 在 1 到 768 之间，默认 512。增大它通常能减少漏召回，也会增加延迟。</p>
 <p>HNSW 用余弦相似度筛选候选，检索时复核所有条件，并对索引建立后写入的向量精确打分。最终排序中，归一化相似度占 80%，记忆强度占 20%。过滤后不足指定条数时，自动执行完整的精确检索。近似模式可能漏掉高强度记忆。需要完整排名时使用精确模式。</p>
-<p>索引独立占用内存，每个向量约占维度数 × 4 字节，另需图结构空间。删除立即影响后续查询，旧向量仍可能留在各连接的索引中。调用 <code>drop_vector_index("cam")</code>、重建或关闭连接可释放索引。重开后需要重新建索引，大批量写入或压缩后也建议重建。</p>
+<p>索引独立占用内存，每个向量约占维度数 × 4 字节，另需图结构空间。删除立即影响后续查询，旧向量仍可能留在各连接的索引中。调用 <code>drop_vector_index("cam")</code>、重建或关闭连接可释放索引。使用 <code>build_vector_index("cam", persist=True)</code> 将图结构存入数据库。重新打开后用 <code>load_vector_index("cam")</code> 读取向量并校验图结构。索引缺失抛出 LookupError，旧向量已删除、已量化或图损坏时抛出 ValueError。此时重建或使用精确模式。使用 <code>drop_vector_index("cam", persistent=True)</code> 一并删除持久化副本。</p>
 <p><a href="https://github.com/RiemannChow/RiemannDB/blob/main/benchmarks/README.zh-CN.md">复现基准测试 ↗</a>　每组 1 万条 512 维合成向量，预热后各查询 20 次，检索前 10 条。下表为一台 x86_64 Mac 上的 P95 延迟与召回率。请在目标硬件上用真实向量复测。</p>
 <table><thead><tr><th>指标</th><th>聚类向量</th><th>均匀向量</th></tr></thead>
 <tbody>
@@ -268,8 +268,24 @@ with MemoryDB(":memory:") as db:
 <tr><td>HNSW P95</td><td>8.4 ms</td><td>10.1 ms</td></tr>
 <tr><td>HNSW Recall@10</td><td>100%</td><td>97%</td></tr>
 </tbody></table>
+<h3 id="resources">设备预算与分层维护</h3>
+<p>先按设备分配连接资源，再用 <code>Policy</code> 设置随数据库保存的逻辑容量与分层时间。<code>remember_many()</code> 接受一组写入参数，共享入库时间，任一条失败则整批回滚。</p>
+<pre><code class="python">from riemanndb import MemoryDB, Policy, ResourceLimits
+
+limits = ResourceLimits(database_bytes=256 * 1024**2,
+                        cache_bytes=4 * 1024**2,
+                        index_bytes=16 * 1024**2)
+policy = Policy(warm_after_s=3600, cold_after_s=86400,
+                archive_after_s=30 * 86400)
+with MemoryDB("field.db", limits=limits, policy=policy) as db:
+    db.start_maintenance(interval_s=60, batch_size=32)
+    keys = db.remember_many([{"text": "Door"}, {"text": "Steps"}])
+    print(db.resource_usage()["tiers"])</code></pre>
+<p><code>database_bytes</code> 按整页限制主文件，空间不足时 SQLite 会拒绝写入。日志、备份和临时文件另占磁盘。每个连接都要应用同样的上限。<code>cache_bytes</code> 是每个连接的缓存目标。<code>index_bytes</code> 按每个向量 4 × 维度数 + 1024 字节预留，重建时同时计入旧图，超出则抛出 CapacityError。进程实际内存还包括查询、解压和 Python 对象。</p>
+<p>热数据保留原始精度。进入温层时尝试快速无损压缩附件，进入冷层后向量转为 int8，归档时尝试更高压缩率。只在节省空间时替换附件。温层和归档默认关闭。强化推迟后续转换，不能还原向量精度。用 <code>Memory.tier</code> 查看分层。</p>
+<p>文件数据库可启动一个独立连接定时维护，关闭数据库或调用 <code>stop_maintenance()</code> 会等待线程退出并报告异常。也可手动调用 <code>maintain(max_rows=32)</code>。批次限制清理和转换条数，写入仍同步清理过期记录并执行容量检查。单条大附件可能耗时较长。</p>
 <h3 id="recovery">可靠性与恢复</h3>
-<p>第一次打开 v0.1 文件会在事务中单向升级并为附件建立校验值。升级前先关闭所有连接并备份原文件。SQLite 重开时自动处理残留的事务日志。本版本请求 EXTRA 同步和 fullfsync，实际持久性取决于操作系统、文件系统和设备的刷盘支持。</p>
+<p>首次打开 v0.1 至 v0.3 数据库会单向升级到格式 3，v0.1 还需读取附件建立校验值。升级前先关闭所有连接并备份原文件。SQLite 重开时自动处理残留的事务日志。本版本请求 EXTRA 同步和 fullfsync，实际持久性取决于操作系统、文件系统和设备的刷盘支持。</p>
 <p>提供 <code>event_id</code> 启用幂等。<code>source</code> 默认为 default。同一来源与事件 ID 重试时，内容一致返回原 ID，冲突抛出 EventConflictError。删除后的保护期从首次入库算起，期内重试抛出 EventGoneError。删除当前事实后，时间戳不晚于该记录的观测仅进入历史。升级前已删除的事实无法补建标记。</p>
 <pre><code class="python">from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -286,7 +302,7 @@ with TemporaryDirectory() as work:
     with MemoryDB(restored) as copy:
         assert copy.check_integrity()
         assert copy.get(key).text == "Door"</code></pre>
-<p>备份和恢复仅发布到支持硬链接的新文件路径，使用可信的格式版本 2 快照（v0.2 和 v0.3 通用）。<code>health_check()</code> 报告 SQLite 快检、页大小总计和容量。<code>check_integrity()</code> 检查外键、全文与空间索引、附件校验值和用量，失败会抛出异常。先保留原文件，再用 <code>rebuild_indexes()</code> 重建派生索引。深度检查与重建会占用写锁。逻辑预算另计每条幂等记录的 64 字节，删除标记与索引占用额外磁盘空间。</p>
+<p>备份和恢复仅发布到支持硬链接的新文件路径，支持可信的格式 2 或 3 快照，旧快照只升级恢复副本。<code>health_check()</code> 报告 SQLite 快检、页大小总计和容量。<code>check_integrity()</code> 检查外键、全文与空间索引、附件校验值和用量，失败会抛出异常。先保留原文件，再用 <code>rebuild_indexes()</code> 重建派生索引。深度检查与重建会占用写锁。逻辑预算另计每条幂等记录的 64 字节，删除标记与索引占用额外磁盘空间。</p>
 </section>
 <section id="limits">
 <div class="kicker">指南 &nbsp;/&nbsp; 07</div>

@@ -17,10 +17,10 @@ jobs:
       matrix:
         python: ["3.10", "3.13"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
       - run: python -W error -m unittest discover -v
@@ -32,18 +32,22 @@ jobs:
           python -I examples/home_robot.py --lang zh
 
   native:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.13"
       - name: Test Rust graph and codecs
         working-directory: native
         run: |
+          rustup component add rustfmt clippy
           cargo fmt --check
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
@@ -54,3 +58,4 @@ jobs:
           python -I -c 'from riemanndb import MemoryDB; db = MemoryDB(":memory:", backend="rust"); db.close()'
           python -W error -m unittest discover -v
           python -m benchmarks.vector_search --rows 1024 --dim 64 --queries 5
+          python -m benchmarks.edge --rows 1000 --dim 64 --batch 250

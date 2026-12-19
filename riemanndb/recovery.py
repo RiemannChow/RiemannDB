@@ -51,6 +51,7 @@ def check(db: sqlite3.Connection) -> bool:
         raise IntegrityError("inconsistent storage accounting")
     if db.execute("""SELECT 1 FROM memories m LEFT JOIN spaces s ON s.name=m.space
         WHERE (m.space IS NULL) != (m.vector IS NULL)
+        OR m.cold != (m.stage >= 2)
         OR length(m.vector) != s.dimensions * CASE WHEN m.cold THEN 1 ELSE 4 END
         OR (m.event_key IS NULL) != (m.fingerprint IS NULL)
         OR (m.event_key IS NULL) != (m.received IS NULL)
@@ -108,13 +109,16 @@ def snapshot(source: sqlite3.Connection, destination: str | Path) -> Path:
         raise FileExistsError(target)
     if source.in_transaction:
         raise RuntimeError("cannot copy during an open transaction")
-    schema.verify_format(source)
+    if source.execute("PRAGMA user_version").fetchone()[0] not in range(2, schema.VERSION + 1):
+        raise ValueError("unsupported snapshot version")
     with tempfile.TemporaryDirectory(prefix=".riemanndb-", dir=target.parent) as tmp:
         stage = Path(tmp) / "snapshot"
         with closing(sqlite3.connect(stage)) as copy:
             source.backup(copy, pages=128)
             copy.execute("PRAGMA journal_mode=DELETE")
             with copy:
+                copy.execute("BEGIN IMMEDIATE")
+                schema.migrate(copy)
                 check(copy)
         stage.chmod(0o600)
         with stage.open("rb") as f:

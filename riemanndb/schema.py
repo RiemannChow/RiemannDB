@@ -4,7 +4,7 @@ import hashlib
 import sqlite3
 import zlib
 
-VERSION = 2
+VERSION = 3
 APPLICATION_ID = 0x52444D42
 
 SCHEMA = [
@@ -74,7 +74,7 @@ UPGRADE_V2 = [
 ]
 
 
-def migrate(db: sqlite3.Connection) -> None:
+def _upgrade_v1(db: sqlite3.Connection) -> None:
     required = {"config", "memories", "media", "spaces", "words", "points"}
     tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not required.issubset(tables) or db.execute("PRAGMA application_id").fetchone()[0]:
@@ -87,7 +87,29 @@ def migrate(db: sqlite3.Connection) -> None:
             "UPDATE memories SET digest=? WHERE id=?", (hashlib.sha256(raw).digest(), key)
         )
     db.execute(f"PRAGMA application_id={APPLICATION_ID}")
-    db.execute(f"PRAGMA user_version={VERSION}")
+    db.execute("PRAGMA user_version=2")
+
+
+def migrate(db: sqlite3.Connection) -> None:
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    if version in (0, 1):
+        _upgrade_v1(db)
+        version = 2
+    if version == 2:
+        if db.execute("PRAGMA application_id").fetchone()[0] != APPLICATION_ID:
+            raise ValueError("not a RiemannDB database")
+        db.execute(
+            "ALTER TABLE memories ADD COLUMN stage INTEGER NOT NULL DEFAULT 0 CHECK(stage BETWEEN 0 AND 3)"
+        )
+        db.execute("UPDATE memories SET stage=2 WHERE cold=1")
+        db.execute("CREATE INDEX by_stage ON memories(stage,touched)")
+        db.execute("""CREATE TABLE graph_cache(
+            space TEXT PRIMARY KEY REFERENCES spaces(name), cutoff INTEGER NOT NULL,
+            nodes INTEGER NOT NULL, digest BLOB NOT NULL) WITHOUT ROWID""")
+        db.execute("""CREATE TABLE graph_chunks(
+            space TEXT REFERENCES graph_cache(space) ON DELETE CASCADE,
+            seq INTEGER NOT NULL, links BLOB NOT NULL, PRIMARY KEY(space,seq)) WITHOUT ROWID""")
+        db.execute("PRAGMA user_version=3")
 
 
 def verify_format(db: sqlite3.Connection) -> None:
