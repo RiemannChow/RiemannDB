@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.2.0</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v0.3.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-0.2.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-0.3.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -222,15 +222,15 @@ with MemoryDB("edge.db", policy=policy) as db:
 <h2>Python API</h2>
 <p>Import <code>MemoryDB</code>, <code>Memory</code>, <code>Policy</code> and <code>CapacityError</code> from <code>riemanndb</code>. <a href="https://github.com/RiemannChow/RiemannDB/blob/main/riemanndb/database.py">View full signatures ↗</a></p>
 <dl>
-<dt id="api-MemoryDB">MemoryDB(path, *, policy=None, clock=time.time)</dt>
+<dt id="api-MemoryDB">MemoryDB(path, *, policy=None, backend="auto", clock=time.time)</dt>
 <dd>Open a file or <code>":memory:"</code>. Use a context manager or call <code>close()</code>. Pass a clock returning seconds for repeatable tests.</dd>
 <dt id="api-remember">remember(text, **options) → int</dt>
 <dd>Append an observation and return its ID. Options include <code>modality="text"</code>, <code>payload=b""</code>, <code>metadata</code>, <code>episode</code>, <code>vector</code>, <code>space="default"</code>, <code>observed_at</code>, <code>position=(x,y,z)</code>, <code>frame="map"</code>, <code>fact</code>, <code>importance=0.5</code>, <code>confidence=1</code> and <code>pinned=False</code>. Use finite nonzero vectors with 1 to 16,384 dimensions.</dd>
 <dt id="api-search">search(text=None, **filters) → list[Memory]</dt>
-<dd>Combine <code>vector</code>, <code>space</code>, the pair <code>near</code> and <code>radius</code>, <code>frame</code>, <code>since</code>, <code>until</code>, <code>fact</code>, <code>episode</code> and <code>modality</code>. Defaults are <code>history=False</code>, <code>limit=10</code> and <code>reinforce=True</code>. Each snapshot includes <code>current</code>, <code>hits</code>, <code>strength</code>, <code>score</code>, <code>similarity</code>, <code>cold</code> and <code>size_bytes</code> before reinforcement.</dd>
+<dd>Combine <code>vector</code>, <code>space</code>, the pair <code>near</code> and <code>radius</code>, <code>frame</code>, <code>since</code>, <code>until</code>, <code>fact</code>, <code>episode</code> and <code>modality</code>. Defaults are <code>history=False</code>, <code>limit=10</code> and <code>reinforce=True</code>. Vector queries default to <code>approximate=False</code>. See <a href="#vector-search">approximate search</a>. Each snapshot includes <code>current</code>, <code>hits</code>, <code>strength</code>, <code>score</code>, <code>similarity</code>, <code>cold</code> and <code>size_bytes</code> before reinforcement.</dd>
 <dt id="api-get">get(key) → Memory | None</dt><dd>Inspect a current or historical observation without reinforcement. Missing and expired rows return None.</dd>
 <dt id="api-read_payload">read_payload(key) → bytes</dt><dd>Load and decompress on demand. An observation without media returns empty bytes. Missing or expired IDs raise KeyError.</dd>
-<dt id="api-forget">forget(key) → bool</dt><dd>Delete the record, indexes and attachment, even for a pin. Returns whether a record was removed.</dd>
+<dt id="api-forget">forget(key) → bool</dt><dd>Delete the record, persistent index entries and attachment, even for a pin. Returns whether a record was removed.</dd>
 <dt id="api-maintain">maintain() → dict</dt><dd>Run maintenance and return expired, cooled, saved_bytes and evicted counts. The application decides when to run idle maintenance.</dd>
 <dt id="api-stats">stats() → dict</dt><dd>Return records, cold, used_bytes and budget_bytes. Counts include expired rows awaiting cleanup.</dd>
 <dt id="api-compact">compact() → None</dt><dd>Rebuild the file with VACUUM to release free pages. Requires a write lock and temporary storage.</dd>
@@ -243,6 +243,31 @@ with MemoryDB("edge.db", policy=policy) as db:
 <tr><td>cold_after_s</td><td>7 days</td><td>Seconds until cold. Zero cools immediately.</td></tr>
 <tr><td>forget_below</td><td>0.02</td><td>Range [0, 0.1). Zero disables expiry.</td></tr>
 <tr><td>retry_window_s</td><td>30 days</td><td>Removed event retry window from ingestion</td></tr>
+</tbody></table>
+<h3 id="vector-search">Exact search and HNSW</h3>
+<p>Search is exact by default. With <code>backend="auto"</code>, a compatible Rust extension accelerates scoring when installed. Otherwise the SDK uses the Python standard library. Set <code>"python"</code> or <code>"rust"</code> to require a backend. To build the extension, use CPython 3.10+ and Rust 1.88+ from the repository root.</p>
+<pre><code>python -m pip install . ./native</code></pre>
+<pre><code class="python">from riemanndb import MemoryDB
+
+with MemoryDB(":memory:") as db:
+    for i in range(600):
+        db.remember(f"Frame {i}", vector=[1, i / 100], space="cam")
+    use_index = db.backend == "rust"
+    if use_index:
+        db.build_vector_index("cam")
+    matches = db.search(vector=[1, 0], space="cam", limit=3,
+                        approximate=use_index, reinforce=False)
+    print(db.backend, matches[0].text)  # Frame 0</code></pre>
+<p>Call <code>build_vector_index(space="default")</code> once per connection and model space. It returns the number of indexed vectors. Set <code>approximate=True</code> only after building an index. Increase <code>ef_search</code> (1–768, default 512) to consider more candidates at a higher latency.</p>
+<p>HNSW selects candidates by cosine similarity. The SDK rechecks all filters and scores newer inserts exactly. Final ranking weights normalized similarity at 80% and memory strength at 20%. If too few matches survive, the SDK scans the filtered set. Approximate search can miss important memories. Keep exact mode for complete rankings.</p>
+<p>Budget extra RAM for four bytes per dimension per vector plus graph links. Deleted observations disappear from subsequent queries, but old vectors can remain in each connection’s index. Use <code>drop_vector_index("cam")</code>, rebuild or close to release it. Rebuild on reopen and after bulk ingestion or compression.</p>
+<p><a href="https://github.com/RiemannChow/RiemannDB/blob/main/benchmarks/README.md">Reproduce the benchmark ↗</a>　P95 latency and recall for 20 warm Top-10 queries per dataset on an x86_64 Mac. Each dataset contains 10,000 synthetic 512-dimensional vectors. Measure again with your encoder on the target device.</p>
+<table><thead><tr><th>Metric</th><th>Clustered</th><th>Uniform</th></tr></thead>
+<tbody>
+<tr><td>Python exact P95</td><td>929.0 ms</td><td>895.7 ms</td></tr>
+<tr><td>Rust exact P95</td><td>91.8 ms</td><td>76.6 ms</td></tr>
+<tr><td>HNSW P95</td><td>8.4 ms</td><td>10.1 ms</td></tr>
+<tr><td>HNSW Recall@10</td><td>100%</td><td>97%</td></tr>
 </tbody></table>
 <h3 id="recovery">Reliability and recovery</h3>
 <p>First open upgrades v0.1 files in one transaction and computes payload checksums. Close all connections and copy the old file before this one-way migration. SQLite handles hot journals on reopen. The SDK requests EXTRA synchronization and fullfsync. Durability depends on filesystem and hardware flush support.</p>
@@ -268,7 +293,7 @@ with TemporaryDirectory() as work:
 <div class="kicker">Guide &nbsp;/&nbsp; 07</div>
 <h2>Deployment notes</h2>
 <ul>
-<li><b>Compute.</b> Cosine search scans filtered candidates. Limit the time, area or episode first. A write may trigger bulk compression. Keep it off real-time control threads.</li>
+<li><b>Compute.</b> Exact search scans filtered candidates. Limit the time, area or episode first. A write may trigger bulk compression. Keep it off real-time control threads.</li>
 <li><b>Storage.</b> The budget counts UTF-8 fields, vectors, media and an estimated 128 bytes per row. Allow extra disk space for indexes, pages, journals and temporary files. Monitor actual free space.</li>
 <li><b>Privacy.</b> Protect the unencrypted database with file permissions and disk encryption. Row deletion does not guarantee physical erasure.</li>
 <li><b>Hardware.</b> Use a controller with Python and SQLite. A companion computer can ingest events from a bare-metal MCU. This release has no onboard C SDK.</li>

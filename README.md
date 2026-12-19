@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.2.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-0.3.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -41,7 +41,7 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 
 ## How it works
 
-| Capability | Behavior in v0.2.0 |
+| Capability | Behavior in v0.3.0 |
 | --- | --- |
 | Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
 | Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |
@@ -51,6 +51,14 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 | Compression | Cold vectors are quantized from float32 to int8. Payloads use lossless zlib when smaller. Capacity pressure triggers compression before eviction. |
 
 ![Application, Python API, write and retrieval paths, maintenance and SQLite](docs/architecture.svg)
+
+## Vector search
+
+Exact search works with the standard library. To accelerate it, run `python -m pip install ./native` in the checkout with Rust 1.88+ and CPython 3.10+. The default `backend="auto"` uses the installed extension when available. Set `backend="python"` or `backend="rust"` to require a specific implementation.
+
+To opt in to approximate search after ingesting vectors, call `db.build_vector_index("demo")` and then `db.search(vector=[1, 0, 0], space="demo", approximate=True)`. HNSW uses extra RAM per connection. Rebuild after reopening or a large batch of changes. New rows are scored exactly and SQLite rechecks filters and visibility. Use exact search when every match matters.
+
+[Integration guide](https://riemannchow.github.io/RiemannDB/#vector-search) · [Latency and recall benchmarks](benchmarks/README.md)
 
 ## Reliability and recovery
 
@@ -66,7 +74,7 @@ A new database defaults to `Policy(budget_bytes=64*1024*1024, half_life_s=259200
 
 The budget counts 128 estimated bytes per record plus UTF-8 fields, vectors and media. SQLite pages, indexes, journals and temporary files require additional disk space. Run `compact()` when idle and with scratch space available. Deletion does not guarantee secure erasure. Protect the unencrypted file with OS permissions and disk encryption as needed.
 
-Vector search scans filtered candidates. Run writes and `maintain()` outside real-time control loops. There is no background scheduler. Target a Python-capable controller or companion computer. Bare-metal MCUs are outside the current scope.
+Exact vector search scans filtered candidates. Run writes and `maintain()` outside real-time control loops. There is no background scheduler. Target a Python-capable controller or companion computer. Bare-metal MCUs are outside the current scope.
 
 ## Documentation
 

@@ -9,3 +9,5 @@ dist/
 *.db-*
 *.sqlite*
 .DS_Store
+
+native/target/

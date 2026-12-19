@@ -1,0 +1,132 @@
+//! Optional acceleration only. No SQLite access and no native persistent state.
+mod graph;
+
+use graph::Graph;
+use pyo3::exceptions::PyValueError;
+use pyo3::prelude::*;
+use pyo3::types::PyBytes;
+
+fn dimensions(dim: usize) -> PyResult<()> {
+    if !(1..=16384).contains(&dim) {
+        return Err(PyValueError::new_err("expected 1..16384 dimensions"));
+    }
+    Ok(())
+}
+
+fn decode(blob: &[u8], dim: usize, mut visit: impl FnMut(usize, f64)) -> Result<(), &'static str> {
+    if blob.len() == dim {
+        for (i, &b) in blob.iter().enumerate() {
+            visit(i, b as i8 as f64);
+        }
+    } else if blob.len() == 4 * dim {
+        for (i, b) in blob.as_chunks::<4>().0.iter().enumerate() {
+            visit(i, f32::from_le_bytes(*b) as f64);
+        }
+    } else {
+        return Err("invalid vector length");
+    }
+    Ok(())
+}
+
+fn unit(mut vector: Vec<f32>) -> Result<Vec<f32>, &'static str> {
+    let norm = vector
+        .iter()
+        .map(|&x| f64::from(x).powi(2))
+        .sum::<f64>()
+        .sqrt();
+    if !norm.is_finite() || norm == 0. {
+        return Err("invalid vector norm");
+    }
+    for x in &mut vector {
+        *x = (f64::from(*x) / norm) as f32;
+    }
+    Ok(vector)
+}
+
+fn score(query: &[f64], blob: &[u8]) -> Result<f64, &'static str> {
+    let (mut dot, mut norm) = (0., 0.);
+    decode(blob, query.len(), |i, x| {
+        dot += query[i] * x;
+        norm += x * x;
+    })?;
+    if !norm.is_finite() || norm == 0. {
+        return Err("invalid vector norm");
+    }
+    Ok((dot / norm.sqrt()).clamp(-1., 1.))
+}
+
+/// Batch-score encoded vectors against a normalized query from the Python SDK.
+#[pyfunction]
+fn cosines(py: Python<'_>, query: Vec<f64>, rows: Vec<Bound<'_, PyBytes>>) -> PyResult<Vec<f64>> {
+    dimensions(query.len())?;
+    let blobs: Vec<_> = rows.iter().map(|b| b.as_bytes()).collect();
+    py.detach(|| {
+        blobs
+            .iter()
+            .map(|blob| score(&query, blob))
+            .collect::<Result<_, _>>()
+    })
+    .map_err(PyValueError::new_err)
+}
+
+#[pyclass]
+struct Hnsw {
+    dim: usize,
+    index: Graph,
+}
+
+#[pymethods]
+impl Hnsw {
+    #[new]
+    fn new(dim: usize) -> PyResult<Self> {
+        dimensions(dim)?;
+        Ok(Self {
+            dim,
+            index: Graph::new(),
+        })
+    }
+
+    fn extend(&mut self, py: Python<'_>, rows: Vec<(i64, Bound<'_, PyBytes>)>) -> PyResult<()> {
+        let blobs: Vec<_> = rows.iter().map(|(id, b)| (*id, b.as_bytes())).collect();
+        py.detach(|| {
+            for (id, blob) in blobs {
+                let mut v = Vec::with_capacity(self.dim);
+                decode(blob, self.dim, |_, v_i| v.push(v_i as f32))?;
+                self.index.insert(id, unit(v)?);
+            }
+            Ok::<(), &'static str>(())
+        })
+        .map_err(PyValueError::new_err)
+    }
+
+    fn candidates(&self, py: Python<'_>, query: Vec<f32>, ef: usize) -> PyResult<Vec<i64>> {
+        if query.len() != self.dim {
+            return Err(PyValueError::new_err("wrong dimension"));
+        }
+        let q = unit(query).map_err(PyValueError::new_err)?;
+        Ok(py.detach(|| self.index.search(&q, ef)))
+    }
+}
+
+#[pymodule]
+fn riemanndb_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    m.add_class::<Hnsw>()?;
+    m.add_function(wrap_pyfunction!(cosines, m)?)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn accepts_both_encodings_and_rejects_bad_storage() {
+        let q = [1., 0.];
+        assert_eq!(score(&q, &[129, 0]), Ok(-1.));
+        let encoded: Vec<u8> = [3f32, 4f32].iter().flat_map(|x| x.to_le_bytes()).collect();
+        assert_eq!(score(&q, &encoded), Ok(0.6));
+        assert!(score(&q, &[1]).is_err());
+        assert!(score(&q, &[0, 0]).is_err());
+        assert!(unit(vec![f32::NAN]).is_err());
+    }
+}

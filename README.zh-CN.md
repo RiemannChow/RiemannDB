@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.2.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-0.3.0-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -39,7 +39,7 @@ with MemoryDB("robot.db") as db:
 
 示例使用模拟时间和向量。实际部署时，传入 Unix 秒、同一地图坐标系下的位置，以及本地编码器输出的向量。按模型与版本区分 `space`。RiemannDB 不生成描述或向量，也不会上传数据。
 
-## v0.2.0 的六项能力
+## v0.3.0 的六项能力
 
 | 能力 | 行为 |
 | --- | --- |
@@ -51,6 +51,14 @@ with MemoryDB("robot.db") as db:
 | 长期压缩 | 冷数据的附件按收益做 zlib 无损压缩，向量从 float32 有损量化成 int8。预算紧张时先压缩，再淘汰历史和低强度记录。 |
 
 ![设备应用、Python API、写入和检索路径、记忆维护与 SQLite](docs/zh/architecture.svg)
+
+## 向量检索
+
+标准库即可执行精确检索。需要加速时，在具备 Rust 1.88+ 和 CPython 3.10+ 的环境中，从仓库根目录运行 `python -m pip install ./native`。默认的 `backend="auto"` 会优先使用已安装的兼容扩展，也可指定 `backend="python"` 或 `backend="rust"`。
+
+需要近似检索时，先写入向量，调用 `db.build_vector_index("demo")`，再执行 `db.search(vector=[1, 0, 0], space="demo", approximate=True)`。每个连接的 HNSW 索引都额外占用内存。重新打开后需要重建，大批量更新后也建议重建。新增记录会参与精确打分，SQLite 复核过滤条件和可见性。不能接受漏召回时，请使用精确检索。
+
+[接入指南](https://riemannchow.github.io/RiemannDB/zh/#vector-search) · [延迟和召回率基准](benchmarks/README.zh-CN.md)
 
 ## 可靠性与恢复
 
@@ -66,7 +74,7 @@ with MemoryDB("robot.db") as db:
 
 预算统计每条记录 128 字节固定估算、UTF-8 字段、向量和附件，排除 SQLite 页、日志和二级索引。预留磁盘余量，空闲且有临时空间时可用 `compact()` 回收闲置页。删除不等同于安全擦除。数据库文件未加密，请按设备的隐私要求配置文件权限与磁盘加密。
 
-当前对过滤后的向量做线性扫描，适用于单机有限规模数据。没有后台定时线程，空闲期可由应用主动调用 `maintain()`。写入和维护应放在非实时工作线程中。更多用法见[接口说明](https://riemannchow.github.io/RiemannDB/zh/#api)。
+精确检索会扫描通过过滤条件的向量。没有后台定时线程，空闲期可由应用主动调用 `maintain()`。写入和维护应放在非实时工作线程中。更多用法见[接口说明](https://riemannchow.github.io/RiemannDB/zh/#api)。
 
 ## 维护文档
 

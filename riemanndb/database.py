@@ -3,18 +3,16 @@
 from __future__ import annotations
 
 import hashlib
-import heapq
 import json
-import math
 import sqlite3
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable
 from contextlib import closing, contextmanager
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from . import codec, events, recovery, retention, schema
+from . import codec, events, recovery, retention, retrieval, schema
 from .model import Memory, Point, Policy, finite, priority, unit
 
 
@@ -41,8 +39,11 @@ class MemoryDB:
         path: str | Path,
         *,
         policy: Policy | None = None,
+        backend: str = "auto",
         clock: Callable[[], float] = time.time,
     ):
+        self._native = retrieval.select_backend(backend)
+        self._indexes: dict[str, retrieval.Index] = {}
         self._clock = clock
         self._db = sqlite3.connect(path, timeout=5, isolation_level=None)
         self._db.row_factory = sqlite3.Row
@@ -93,7 +94,24 @@ class MemoryDB:
         self.close()
 
     def close(self) -> None:
+        self._indexes.clear()
         self._db.close()
+
+    @property
+    def backend(self) -> str:
+        """The active exact-scoring backend."""
+        return "rust" if self._native else "python"
+
+    def build_vector_index(self, space: str = "default") -> int:
+        """Replace this connection's HNSW snapshot for one space. Return its row count."""
+        with self._transaction(write=False) as db:
+            index = retrieval.build(db, self._native, _name(space, "space"))
+        self._indexes[space] = index
+        return index.count
+
+    def drop_vector_index(self, space: str = "default") -> bool:
+        """Release a connection-local snapshot without changing SQLite."""
+        return self._indexes.pop(space, None) is not None
 
     def _dimensions(self, space: str, length: int, *, create: bool):
         _name(space, "space")
@@ -236,7 +254,7 @@ class MemoryDB:
 
     def _snapshot(self, row: sqlite3.Row, now: float, similarity: float | None) -> Memory:
         strength = self.policy.strength(row["base"], row["touched"], now)
-        score = strength if similarity is None else 0.8 * (similarity + 1) / 2 + 0.2 * strength
+        score = retrieval.score(strength, similarity)
         return Memory(
             id=row["id"],
             text=row["text"],
@@ -277,8 +295,16 @@ class MemoryDB:
         history: bool = False,
         limit: int = 10,
         reinforce: bool = True,
+        approximate: bool = False,
+        ef_search: int = 512,
     ) -> list[Memory]:
         """Intersect filters and return top hits. Time and Euclidean radius are inclusive."""
+        if type(approximate) is not bool:
+            raise TypeError("approximate must be a bool")
+        if type(ef_search) is not int or not 1 <= ef_search <= 768:
+            raise ValueError("ef_search must be an integer from 1 to 768")
+        if approximate and vector is None:
+            raise ValueError("approximate search requires a vector")
         if type(limit) is not int or limit <= 0:
             raise ValueError("limit must be a positive integer")
         if (near is None) != (radius is None):
@@ -328,23 +354,24 @@ class MemoryDB:
             args.append(now)
             if query:
                 self._dimensions(space, len(query), create=False)
-            rows = db.execute("SELECT * FROM memories WHERE " + " AND ".join(clauses), args)
-
-            def candidates() -> Iterator[Memory]:
-                for row in rows:
-                    if (
-                        near is not None
-                        and math.dist(near, (row["x"], row["y"], row["z"])) > radius
-                    ):
-                        continue
-                    similarity = (
-                        codec.cosine(query, row["vector"], row["cold"]) if query else None
-                    )
-                    yield self._snapshot(row, now, similarity)
-
-            hits = heapq.nlargest(
-                limit, candidates(), key=lambda m: (m.score, m.observed_at, m.id)
+            index = self._indexes.get(space) if approximate else None
+            if approximate and index is None:
+                raise RuntimeError("call build_vector_index(space) before approximate search")
+            winners = retrieval.top_k(
+                db,
+                where=" AND ".join(clauses),
+                args=args,
+                near=near,
+                radius=radius,
+                query=query,
+                policy=self.policy,
+                now=now,
+                limit=limit,
+                native=self._native,
+                index=index,
+                ef_search=ef_search,
             )
+            hits = [self._snapshot(row, now, sim) for row, sim in winners]
             if reinforce:
                 for item in hits:
                     base = priority(item.importance, item.confidence, item.hits + 1)
