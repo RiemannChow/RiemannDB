@@ -60,3 +60,34 @@ jobs:
           python -W error -m unittest discover -v
           python -m benchmarks.vector_search --rows 1024 --dim 64 --queries 5
           python -m benchmarks.edge --rows 1000 --dim 64 --batch 250
+          python -I -m riemanndb.device --directory "$RUNNER_TEMP" --profile raspberry-pi
+          python -I -m riemanndb.device --directory "$RUNNER_TEMP" --profile jetson
+
+  ros2:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            distro: humble
+          - runner: ubuntu-24.04-arm
+            distro: jazzy
+    runs-on: ${{ matrix.runner }}
+    container: ros:${{ matrix.distro }}-ros-base
+    timeout-minutes: 15
+    env:
+      ROS_LOCALHOST_ONLY: "1"
+      ROS_DOMAIN_ID: "71"
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build the ROS package and exchange sensor messages
+        shell: bash
+        run: |
+          source /opt/ros/${{ matrix.distro }}/setup.bash
+          export PYTHONPATH="$GITHUB_WORKSPACE:$PYTHONPATH"
+          colcon build --base-paths integrations/ros2/riemanndb_ros --packages-select riemanndb_ros
+          source install/setup.bash
+          ros2 pkg executables riemanndb_ros | grep 'riemanndb_ros recorder'
+          python3 integrations/ros2/smoke.py
