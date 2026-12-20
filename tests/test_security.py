@@ -8,7 +8,7 @@ from importlib.util import find_spec
 from pathlib import Path
 from unittest.mock import patch
 
-from riemanndb import EncryptionError, EventGoneError, MemoryDB, ResourceLimits
+from riemanndb import EncryptionError, EventGoneError, MemoryDB, Policy, ResourceLimits
 
 
 class StorageTests(unittest.TestCase):
@@ -56,6 +56,52 @@ class StorageTests(unittest.TestCase):
             with self.assertRaises(sqlite3.OperationalError):
                 db._db.execute("DELETE FROM memories")
         self.assertEqual(before, self.path.read_bytes())
+
+    def test_local_purge_across_missing_intermediate_claims(self):
+        for order in ("ttl", "forward", "reverse"):
+            with self.subTest(order=order):
+                self._purge_chain(order)
+
+    def _purge_chain(self, order):
+        now = 100
+        path = self.root / order
+        with MemoryDB(path, policy=Policy(half_life_s=1), clock=lambda: now) as db:
+            root = db.remember("frame", pinned=True)
+            other = db.remember("unrelated", pinned=True)
+
+            def derive(label, *parents, pinned=False):
+                return db.claim(
+                    "parcel",
+                    label,
+                    label,
+                    source="cam",
+                    evidence=parents,
+                    confidence=1,
+                    pinned=pinned,
+                )
+
+            first = derive("label", root)
+            second = derive("reading", first)
+            leaf = derive("address", second, other, pinned=True)
+            shared = derive("summary", first, root, pinned=True)
+            if order == "ttl":
+                now += 20
+                self.assertEqual(db.maintain()["expired"], 2)
+            else:
+                for key in [first, second] if order == "forward" else [second, first]:
+                    self.assertTrue(db.forget(key))
+
+        with MemoryDB(path, clock=lambda: now) as db:
+            for key in (leaf, shared):
+                self.assertIsNotNone(db.get(key))
+                with self.assertRaises(KeyError):
+                    db.trace(key)
+            self.assertEqual(db.purge(root), 3)
+            self.assertIsNone(db.get(leaf))
+            self.assertIsNone(db.get(shared))
+            self.assertEqual([m.id for m in db.search(history=True)], [other])
+            self.assertEqual(db.purge(root), 0)
+            self.assertTrue(db.check_integrity())
 
     def test_purge_dependencies_and_watermarks(self):
         with MemoryDB(self.path, clock=lambda: 30) as db:
