@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.1.1</div>
+    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.2.0</div>
     <h1>让机器人<br>记住身边的世界<em>.</em></h1>
     <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
     <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
@@ -85,7 +85,7 @@ python3 -m unittest discover -v</code></pre>
       <pre><code># 开发机
 python -m pip wheel --no-deps . -w dist
 # 设备端，进入复制来的 wheel 所在目录
-python -m pip install --no-index riemanndb-1.1.1-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-1.2.0-py3-none-any.whl</code></pre>
       <h3>写入并找回第一条记忆</h3>
       <pre><code class="python">from riemanndb import MemoryDB
 
@@ -368,6 +368,8 @@ if find_spec("sqlcipher3"):
 <h3 id="shared-budget">跨连接的共享容量预算</h3>
 <p>调用 <code>db.set_storage_budget(512 &lt;&lt; 20, reserve_bytes=16 &lt;&lt; 20)</code> 将主文件限制在 512 MiB，并为维护预留 16 MiB。每个 1.1 写入端获取写锁后重新读取配置，在共享上限与连接上限中取较小值。传入 <code>None</code> 可取消共享上限。启用前先升级所有写入端。</p>
 <p>运行 <code>riemanndb-admin storage robot.db</code> 查看用量。去重摘要、撤回标记、附件、SQLite 索引和持久化向量图都计入预算。SQLite 缺少 dbstat 时，分类明细为 null，上限依然生效。请为日志、临时文件和备份另留磁盘空间。</p>
+<h3 id="release-1-2">v1.2 容量治理</h3>
+<p>回收前为每个接收端调用 <code>sender.acknowledge(receiver.replica_id, 0)</code>，此后仅按已提交的 <code>receiver.sync_cursor(sender.replica_id)</code> 推进。定期调用 <code>govern_storage()</code>，可用空间低于 20% 时加倍处理过期去重记录和已确认的撤回标记，保留事实时间界限。<code>retire_receiver(id)</code> 永久移除下游设备。过旧副本需从空库重新同步。请先升级所有节点。给 <code>storage_forecast()</code> 传入上次采样可按实际页面增长估算剩余秒数，日志空间另留。</p>
 <h3 id="sync">多设备离线同步</h3>
 <p>用 publish() 显式选定要共享的当前本地记录。先选证据，再选依赖它的结论。接收端用 sync_cursor() 续传，重复的包不会重复写入。传输由应用负责。同步包经过认证，但内容是明文，请使用受保护的通道或加密介质。</p>
 <pre><code class="python">from secrets import token_bytes

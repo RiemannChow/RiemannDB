@@ -267,6 +267,11 @@ def snapshot(
                     # A snapshot can reuse both local IDs and sequences already
                     # acknowledged by a receiver. Never resume the old feed.
                     copy.execute("UPDATE config SET replica=lower(hex(randomblob(16)))")
+                    from .governance import exists
+
+                    if exists(copy, "receiver_ack"):
+                        copy.execute("DELETE FROM receiver_ack")
+                        copy.execute("UPDATE feed_floor SET seq=0")
         if key is not None:
             with closing(security.connect(stage, key=key, read_only=True)) as verified:
                 schema.verify_format(verified)

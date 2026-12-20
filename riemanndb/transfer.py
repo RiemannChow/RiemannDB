@@ -8,7 +8,7 @@ import json
 import secrets
 import struct
 
-from . import security, sync
+from . import governance, security, sync
 from .retention import CapacityError
 
 DEFAULT_LIMIT = 128 << 20
@@ -54,13 +54,19 @@ def export(db, replica, now, after, secret, key, size, limit):
     row = db.execute(
         "SELECT seq,local_id,removed FROM outbox WHERE seq>? ORDER BY seq LIMIT 1", (after,)
     ).fetchone()
-    if not row:
-        return None
-    sequence, local, removed = row
+    after = governance.boundary(db, after)
     media = []
-    value = (
-        sync._withdrawal(db, local) if removed else sync._describe(db, local, now, binary=media)
-    )
+    if not row:
+        if isinstance(after, int):
+            return None
+        sequence, local, value = after[1], 1, {"checkpoint": True}
+    else:
+        sequence, local, removed = row
+        value = (
+            sync._withdrawal(db, local)
+            if removed
+            else sync._describe(db, local, now, binary=media)
+        )
     manifest = json.dumps(
         [replica, after, [[sequence, local, value]]],
         ensure_ascii=False,
@@ -112,11 +118,11 @@ def receive(chunks, peer, secret, key, limit):
     size = _LENGTH.unpack(stream.read(_LENGTH.size))[0]
     if size > sync.MAX_PACKET or size + _LENGTH.size > identity[1]:
         raise ValueError("invalid manifest length")
-    after, entries = sync.validate(json.loads(stream.read(size)), peer)
+    after, entries, low = sync.validate(json.loads(stream.read(size)), peer)
     if len(entries) != 1:
         raise ValueError("expected a single change")
     payload = stream.read()
     value = entries[0][2]
     if payload and (value is None or isinstance(value, dict) or "supersedes" in value[0]):
         raise ValueError("unexpected attachment")
-    return after, entries, payload
+    return after, entries, low, payload

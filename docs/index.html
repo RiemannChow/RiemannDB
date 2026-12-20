@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v1.1.1</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v1.2.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-1.1.1-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-1.2.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -369,6 +369,8 @@ if find_spec("sqlcipher3"):
 <h3 id="shared-budget">One budget across writers</h3>
 <p>Call <code>db.set_storage_budget(512 &lt;&lt; 20, reserve_bytes=16 &lt;&lt; 20)</code> to share a 512 MiB file cap and reserve 16 MiB for maintenance. Each 1.1 writer refreshes the policy under the write lock and uses the tighter of the shared and connection limits. Use <code>None</code> to remove the shared cap. Upgrade every writer before relying on it.</p>
 <p>Run <code>riemanndb-admin storage robot.db</code> for usage. Retry guards, withdrawal markers, media, SQLite indexes and saved vector graphs all count. Without SQLite dbstat, the category breakdown is null and the cap still applies. Leave separate disk space for journals, scratch files and backups.</p>
+<h3 id="release-1-2">v1.2 Storage governance</h3>
+<p>Register every receiver with <code>sender.acknowledge(receiver.replica_id, 0)</code> before collection. Only advance from its committed <code>receiver.sync_cursor(sender.replica_id)</code>. Call <code>govern_storage()</code> periodically. It doubles the batch below 20% headroom, expires retry guards and reclaims confirmed withdrawals while retaining fact cutoffs. <code>retire_receiver(id)</code> permanently excludes a device. Reseed stale receivers from zero in a new database. Upgrade all peers first. Pass a previous <code>storage_forecast()</code> sample to estimate seconds left at the observed page growth rate. Allow extra disk for journals.</p>
 <h3 id="sync">Offline device sync</h3>
 <p>Choose current local observations with publish(). Publish evidence before the claims that use it. Resume from sync_cursor() on the receiver. Replaying a packet has no effect. Your application transports the authenticated plaintext packets over a protected channel or encrypted media.</p>
 <pre><code class="python">from secrets import token_bytes

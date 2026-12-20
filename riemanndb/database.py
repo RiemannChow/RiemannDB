@@ -15,6 +15,7 @@ from typing import Any
 from . import (
     codec,
     events,
+    governance,
     intelligence,
     recovery,
     retention,
@@ -253,11 +254,11 @@ class MemoryDB:
     ) -> sync.SyncResult:
         """Authenticate and assemble one complete entry before taking the writer lock."""
         self._require_writer()
-        after, entries, payload = transfer.receive(
+        after, entries, low, payload = transfer.receive(
             chunks, peer, secret, encryption_key, max_bytes
         )
         with self._transaction() as db:
-            result = sync.apply_entries(self, db, peer, after, entries, binary=payload)
+            result = sync.apply_entries(self, db, peer, after, entries, low, binary=payload)
         if result.removed:
             self._indexes.clear()
         return result
@@ -288,6 +289,38 @@ class MemoryDB:
         """Persist a shared main-file cap. None removes only the shared policy."""
         with self._transaction() as db:
             storage.configure(db, database_bytes, reserve_bytes)
+
+    def acknowledge(self, receiver: str, cursor: int) -> None:
+        """Register each receiver at zero. Advance only from its durable cursor."""
+        with self._transaction() as db:
+            governance.acknowledge(db, receiver, cursor)
+
+    def retire_receiver(self, receiver: str) -> None:
+        """Permanently remove a downstream receiver from collection decisions."""
+        with self._transaction() as db:
+            governance.retire(db, receiver)
+
+    def storage_forecast(self, previous: dict | None = None) -> dict:
+        with self._transaction(write=False) as db:
+            return governance.forecast(
+                db, finite(self._clock(), "clock"), self.limits.database_bytes, previous
+            )
+
+    def govern_storage(self, *, batch: int = 128) -> dict:
+        """Double the bounded maintenance pass under physical page pressure."""
+        sync._integer(batch, 1, 5000)
+        with self._transaction() as db:
+            now = finite(self._clock(), "clock")
+            sample = governance.forecast(db, now, self.limits.database_bytes, None)
+            limit = batch * 2 if sample["pressure"] else batch
+            removed = governance.collect(db, limit)
+            expired, retries = retention.expire(db, self.policy, now, limit)
+            return {
+                "withdrawals": removed,
+                "expired": expired,
+                "retries": retries,
+                "batch": limit,
+            }
 
     def storage_report(self) -> dict:
         """Account for all pages including indexes, guards and withdrawal metadata."""
