@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.4.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.5.0-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -50,6 +50,10 @@ with MemoryDB("robot.db") as db:
 ## v1.4 可恢复传输
 
 通过可信通道交换 `feed_state()`，拉取前用 `receiver.sync_plan(state)` 检查回退或换代。将 `sender.stream_chunks(...)` 通过 `append()` 存入本次传输专用的 `FrameStore`。按批次执行 `incoming.append(outgoing.frames(incoming.offset))`，从原始分块续传。完整后把 `incoming.frames()` 交给 `apply_chunks`。配置传输加密密钥才能加密保存分块，确认后清理暂存文件。缺少 blobopen 的驱动最终写入时可能缓存整个附件。
+
+## v1.5 生产运维
+
+通过进程管理器运行单个 `riemanndb-admin protect robot.db vault --cycles 0 --interval 86400 --keep 7`，每天备份并演练恢复，成功后才轮换。`diagnose robot.db --min-free-bytes 104857600` 输出 JSON 告警，告警退出码为 3。用 `drill backup.db scratch` 在已有目录演练。所有写入端停机后用 `rollout robot.db slot` 创建新目录和校验后的副本。只读验证 `slot/current.db`。首次写入前可执行 `rollback slot` 切回旧库并启用旧程序，出现新写入需先对账。请使用支持符号链接的私有目录。
 
 ## 1.1 生产验证
 

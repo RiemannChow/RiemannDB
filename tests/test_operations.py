@@ -89,6 +89,36 @@ class AdminTests(unittest.TestCase):
         self.assertEqual(err.getvalue(), "")
         return out.getvalue() if args[0] == "metrics" else json.loads(out.getvalue())
 
+    def test_protect_drills_before_rotating_and_alerts_are_redacted(self):
+        vault = self.root / "vault"
+        report = self.run_cli("protect", self.file, vault, "--keep", 1)
+        self.assertTrue(report["restore_verified"])
+        first = next(vault.glob("*/*.db"))
+        self.assertEqual(self.run_cli("drill", first, self.root)["records"], 1)
+        with patch("riemanndb.operations.drill", side_effect=OSError("private")):
+            self.run_cli("protect", self.file, vault, "--keep", 1, code=1)
+        self.assertTrue(first.is_file())
+        self.assertEqual(self.run_cli("protect", self.file, vault, "--keep", 1)["pruned"], 1)
+        self.assertFalse(first.exists())
+        self.assertEqual(len(list(vault.glob("*/*.verified"))), 1)
+        result = self.run_cli("diagnose", self.file, "--min-free-bytes", 2**62, code=3)
+        self.assertIn("disk_free", result["alerts"])
+
+    def test_rollback_refuses_diverged_files(self):
+        slot = self.root / "slot"
+        self.run_cli("rollout", self.file, slot)
+        current = slot / "current.db"
+        self.assertEqual(current.resolve(), (slot / "next.db").resolve())
+        self.run_cli("rollback", slot)
+        self.assertEqual(current.resolve(), self.file.resolve())
+        self.run_cli("rollback", slot, code=1)
+        slot = self.root / "other"
+        self.run_cli("rollout", self.file, slot)
+        with MemoryDB(slot / "current.db") as db:
+            db.remember("new")
+        self.assertEqual(self.run_cli("rollback", slot, code=1), "RuntimeError")
+        self.assertEqual((slot / "current.db").resolve(), (slot / "next.db").resolve())
+
     def test_read_only_inspection(self):
         before = self.file.read_bytes()
         self.assertTrue(
