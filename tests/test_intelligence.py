@@ -38,6 +38,51 @@ class IntelligenceTests(unittest.TestCase):
         self.assertIsNone(self.recall(min_confidence=0.98).value)
         self.assertEqual(self.db.recall("cup", "location").status, "unknown")
 
+    def test_search_uses_current_claims_before_ranking_and_reinforcement(self):
+        other = self.claim("door", "voice", 0.2)
+        first = self.claim("desk", "camera", 1)
+        self.now += 1
+        second = self.claim("shelf", "camera", 1, valid_for_s=1)
+        self.assertFalse(self.db.get(first).current)
+        self.assertTrue(self.db.get(second).current)
+        self.assertFalse(self.db.search("desk"))
+        self.now += 1
+        self.assertEqual(self.recall().status, "unknown")
+        self.assertEqual([m.id for m in self.db.search(modality="claim", limit=1)], [other])
+        self.assertFalse(self.db.get(second).current)
+        self.assertEqual(self.db.get(second).hits, 0)
+        history = self.db.search(history=True, reinforce=False)
+        self.assertEqual(
+            {m.id: m.current for m in history}, {first: False, second: False, other: True}
+        )
+
+    def test_search_checks_missing_future_and_superseded_evidence(self):
+        root = self.db.remember("image", fact="scene")
+        leaf = self.claim("shelf", "camera", 1, evidence=[root])
+        self.now -= 1
+        self.assertFalse(self.db.get(leaf).current)
+        self.assertFalse(self.db.search("shelf"))
+        self.now += 1
+        self.assertTrue(self.db.get(leaf).current)
+        self.db.remember("update", fact="scene")
+        self.assertFalse(self.db.search("shelf"))
+        self.assertFalse(self.db.get(leaf).current)
+        self.db.forget(root)
+        self.assertFalse(self.db.search("shelf"))
+        self.assertFalse(self.db.search("shelf", history=True)[0].current)
+
+    def test_claim_validity_propagates_to_descendants(self):
+        parent = self.claim("desk", "camera", 1, valid_for_s=1)
+        child = self.db.claim(
+            "task", "next", "fetch", source="plan", confidence=1, evidence=[parent]
+        )
+        self.assertTrue(self.db.get(child).current)
+        self.now += 1
+        self.assertEqual(self.db.recall("task", "next").status, "unknown")
+        self.assertEqual(self.db.search(modality="claim"), [])
+        self.assertFalse(self.db.get(child).current)
+        self.assertFalse(any(m.current for m in self.db.search(history=True)))
+
     def test_source_watermarks_expiry_and_retries(self):
         self.claim("table", "cam", 1, observed_at=99)
         key = self.claim("shelf", "cam", 0.9, valid_for_s=2, event_id="id")

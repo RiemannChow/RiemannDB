@@ -744,7 +744,7 @@ class MemoryDB:
             episode=row["episode"],
             metadata=json.loads(row["metadata"]),
             fact=row["fact"],
-            current=bool(row["active"]),
+            current=bool(row["is_current"]),
             confidence=row["confidence"],
             importance=row["importance"],
             pinned=bool(row["pinned"]),
@@ -802,8 +802,6 @@ class MemoryDB:
 
         clauses = []
         args = []
-        if not history:
-            clauses.append("active=1")
         for predicate, value in (
             ("fact=?", fact),
             ("modality=?", modality),
@@ -836,6 +834,9 @@ class MemoryDB:
             now = finite(self._clock(), "clock")
             clauses.append("(expires IS NULL OR expires>?)")
             args.append(now)
+            if not history:
+                clauses.append(intelligence.CURRENT)
+                args.extend([now, now, now])
             if query:
                 self._dimensions(space, len(query), create=False)
             index = self._indexes.get(space) if approximate else None
@@ -844,6 +845,7 @@ class MemoryDB:
             winners = retrieval.top_k(
                 db,
                 where=" AND ".join(clauses),
+                history=history,
                 args=args,
                 near=near,
                 radius=radius,
@@ -870,7 +872,9 @@ class MemoryDB:
         """Inspect a non-expired record by id, including history, without reinforcement."""
         now = finite(self._clock(), "clock")
         row = self._db.execute(
-            "SELECT * FROM memories WHERE id=? AND (expires IS NULL OR expires>?)", (key, now)
+            f"""SELECT *,{intelligence.CURRENT} AS is_current FROM memories
+                WHERE id=? AND (expires IS NULL OR expires>?)""",
+            (now, now, now, key, now),
         ).fetchone()
         return self._snapshot(row, now, None) if row else None
 

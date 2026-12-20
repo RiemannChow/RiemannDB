@@ -50,7 +50,7 @@ python -m benchmarks.soak --cycles 100
 riemanndb-acceptance --directory . --cycles 100 --backend rust
 ```
 
-- The [upgrade matrix](results/compatibility-v1.json) uses Git archives pinned to the previous eleven releases. It builds isolated Python wheels without a network fetch. Each historical wheel writes a file in a separate process. The current SDK upgrades a copy, verifies the original bytes and checks restored observations, indexes, event keys, claims and peer state as available. Omit `--encrypted` to run just the eleven plaintext cases.
+- The [upgrade matrix](results/compatibility-v1.json) uses Git archives pinned to the previous twelve releases. It builds isolated Python wheels without a network fetch. Each historical wheel writes a file in a separate process. The current SDK upgrades a copy, verifies the original bytes and checks restored observations, indexes, event keys, claims and peer state as available. Omit `--encrypted` to run just the twelve plaintext cases.
 - The restart test waits for a completed background maintenance pass at least once per 20 cycles. Time advances synthetically. The test suite separately injects abrupt process exits before and after commits and forces a database page limit.
 - The installed acceptance command measures p95 with one sample per cycle, using the nearest rank. A write is a single 16-row commit. A query intersects text, a two-dimensional embedding, a point and a time window. Backup, sync and verification time only contribute to total elapsed time. Choose `--max-write-ms` and `--max-search-ms` from application requirements. A zero exit without thresholds establishes functional correctness only for this workload.
 

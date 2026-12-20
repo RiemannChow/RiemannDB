@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v1.1.0</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v1.1.1</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-1.1.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-1.1.1-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -305,6 +305,7 @@ with MemoryDB(":memory:", clock=lambda: 100) as db:
 <p class="formula">Evidence score = confidence × source trust × 2<sup>−observation age / half-life</sup></p>
 <p>A chain receives its weakest link’s score. For each value, select chains in descending score order, skipping overlapping sources. Combine them as <code>1 − ∏(1 − score)</code>. Superseded, deleted or expired evidence is excluded. The default <code>half_life_s</code> comes from the stored policy. Treat scores as ranking heuristics. Calibrate on real observations before relying on them.</p>
 <p><code>recall()</code> never reinforces a memory. A top score below <code>min_confidence</code> returns <code>unknown</code>. A lead within <code>conflict_margin</code> returns <code>conflict</code>. Only <code>probable</code> returns a value. Inspect <code>answer.candidates</code> for scores, independent votes and optional evidence. <code>answer.confidence</code> always reports the top score. The existing <code>remember(fact=…)</code> keeps its time-based rule and <code>search()</code> returns observations.</p>
+<p>Default search checks that a claim and all its evidence are present, <code>current</code> and within their validity windows before ranking. Use <code>get(id)</code> or <code>search(history=True)</code> to inspect retained history. The <code>current</code> flag describes eligibility. Use <code>recall()</code> for confidence and conflicts.</p>
 <h3 id="vector-search">Exact search and HNSW</h3>
 <p>Search is exact by default. With <code>backend="auto"</code>, a compatible Rust extension accelerates scoring when installed. Otherwise the SDK uses the Python standard library. Set <code>"python"</code> or <code>"rust"</code> to require a backend. To build the extension, use CPython 3.10+ and Rust 1.88+ from the repository root.</p>
 <pre><code>python -m pip install . ./native</code></pre>

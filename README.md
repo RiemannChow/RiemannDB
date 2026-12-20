@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.1.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.1.1-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -40,6 +40,8 @@ with MemoryDB("robot.db") as db:
 Replace the example times with Unix seconds and supply coordinates in a shared frame. Your application generates captions and embeddings. Use a separate `space` for each model and version.
 
 ## Production checks in 1.1
+
+Upgrade receivers to 1.1.1 before senders to support fact withdrawal markers. Sync export verifies stored metadata and vector checksums. On restore, [reconcile the old sender](https://riemannchow.github.io/RiemannDB/#sync) before re-pairing.
 
 Use `db.set_storage_budget(512 << 20, reserve_bytes=16 << 20)` to cap the main file across 1.1 writers. Inspect page usage with `riemanndb-admin storage robot.db`. Deep checks verify metadata, vector normalization, stored content digests and sync structures.
 
@@ -65,7 +67,7 @@ riemanndb-acceptance --directory . --cycles 100
 
 ## How it works
 
-| Capability | Behavior in v1.1.0 |
+| Capability | Behavior in v1.1.1 |
 | --- | --- |
 | Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
 | Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |

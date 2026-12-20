@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.1.0</div>
+    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.1.1</div>
     <h1>让机器人<br>记住身边的世界<em>.</em></h1>
     <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
     <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
@@ -85,7 +85,7 @@ python3 -m unittest discover -v</code></pre>
       <pre><code># 开发机
 python -m pip wheel --no-deps . -w dist
 # 设备端，进入复制来的 wheel 所在目录
-python -m pip install --no-index riemanndb-1.1.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-1.1.1-py3-none-any.whl</code></pre>
       <h3>写入并找回第一条记忆</h3>
       <pre><code class="python">from riemanndb import MemoryDB
 
@@ -304,6 +304,7 @@ with MemoryDB(":memory:", clock=lambda: 100) as db:
 <p class="formula">单条证据得分 = 置信度 × 来源权重 × 2<sup>−观测年龄 / 半衰期</sup></p>
 <p>一条证据链取最低分。对同一个值，按分数从高到低选取来源互不重叠的证据链，合并为 <code>1 − ∏(1 − 得分)</code>。已被取代、删除或过期的证据不参与判断。<code>half_life_s</code> 默认取库内策略。得分用于比较，未经真实设备校准，不能直接解释为正确概率。</p>
 <p>调用 <code>recall()</code> 不会强化记忆。最高分低于 <code>min_confidence</code> 时返回 <code>unknown</code>。前两名分差不超过 <code>conflict_margin</code> 时返回 <code>conflict</code>。只有 <code>probable</code> 会给出非空值。检查 <code>answer.candidates</code> 可查看各候选的得分、独立票数和可选证据。<code>answer.confidence</code> 始终表示最高分。原有的 <code>remember(fact=…)</code> 仍按时间选最新版本，<code>search()</code> 返回观测记录。</p>
+<p>默认搜索在排序前检查判断及其全部证据是否存在、是否仍为当前版本、是否处于有效期。使用 <code>get(id)</code> 或 <code>search(history=True)</code> 查阅保留的历史记录。current 表示该判断是否仍然有效。需要评估置信度和冲突时，请使用 <code>recall()</code>。</p>
 <h3 id="vector-search">精确检索与 HNSW 近似检索</h3>
 <p>默认执行精确检索。<code>backend="auto"</code> 优先使用兼容的 Rust 扩展，否则使用 Python 标准库。也可指定 <code>"python"</code> 或 <code>"rust"</code>。要构建扩展，请在开发机准备 CPython 3.10+ 和 Rust 1.88+，从仓库根目录执行以下安装命令。</p>
 <pre><code>python -m pip install . ./native</code></pre>
