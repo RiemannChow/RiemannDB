@@ -144,6 +144,40 @@ class DeviceTests(unittest.TestCase):
                 release.set()
                 r.close()
 
+    def test_priority_and_bounded_backpressure(self):
+        active = threading.Event()
+        release = threading.Event()
+        seen = []
+
+        def stall(db, batch):
+            active.set()
+            if not release.wait(5):
+                raise TimeoutError
+            seen.extend(row["modality"] for row in batch)
+
+        with patch.object(Recorder, "_write", side_effect=stall):
+            r = Recorder(self.path, replace(self.profile, queue_depth=4))
+            try:
+                r.submit("image", "cam", sample())
+                self.assertTrue(active.wait(5))
+                for kind, msg in [
+                    ("imu", sample()),
+                    ("image", sample()),
+                    ("odometry", pose(10, 1)),
+                    ("imu", sample(11)),
+                ]:
+                    self.assertTrue(r.submit(kind, kind, msg))
+                self.assertFalse(r.submit("imu", "imu", sample(12), timeout_s=0.001))
+                self.assertEqual(r.stats()["backpressure"], 1)
+                self.assertEqual(r.stats()["dropped_imu"], 1)
+                with self.assertRaises(ValueError):
+                    r.submit("image", "cam", sample(), timeout_s=-1)
+            finally:
+                release.set()
+                r.close()
+        self.assertEqual(seen, ["image", "odometry", "image", "imu", "imu"])
+        self.assertEqual(r.stats()["largest_batch"], 4)
+
     def test_worker_errors_propagate(self):
         with self.assertRaises(RuntimeError):
             Recorder(self.root / "absent" / "missing.db", self.profile)

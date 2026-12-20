@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import queue
 import threading
+import time
 from collections import Counter, deque
 from pathlib import Path
 
@@ -119,7 +120,13 @@ class Recorder:
 
     def __init__(self, path, profile, *, key=None, robot="robot", max_pose_age_s=0.25):
         self.mapper = SensorMapper(robot, profile, max_pose_age_s)
-        self._queue = queue.Queue(maxsize=profile.queue_depth)
+        self._queue = queue.PriorityQueue(maxsize=profile.queue_depth)
+        self._sequence = 0
+        self._media_ready = threading.Condition()
+        self._media_limit = profile.max_image_bytes * min(16, profile.queue_depth * 2)
+        self._media_bytes = 0
+        self._batch_target = min(4, profile.queue_depth)
+        self._delay = 0.004
         self._closed = threading.Event()
         self._ready = threading.Event()
         self._failure = None
@@ -135,18 +142,44 @@ class Recorder:
         if self._failure:
             raise RuntimeError("sensor writer failed") from self._failure
 
-    def submit(self, kind, topic, message):
+    def submit(self, kind, topic, message, *, timeout_s=0):
+        """Wait up to timeout_s for admission. Accepted messages are never displaced."""
+        timeout_s = finite(timeout_s, "timeout_s")
+        if not 0 <= timeout_s <= 60:
+            raise ValueError("timeout_s must be between 0 and 60")
         self.check()
         if self._closed.is_set():
             raise RuntimeError("recorder is closed")
-        if self._queue.full():
-            self._counts["dropped"] += 1
-            return False
         try:
             row = self.mapper.decode(kind, topic, message)
-            self._queue.put_nowait(row)
+            # Limit priority reordering to one window to prevent starvation.
+            seq = self._sequence
+            priority = {"odometry": 0, "image": 1, "imu": 2}[kind]
+            deadline = time.monotonic() + timeout_s
+            size = len(row.get("payload", b""))
+            with self._media_ready:
+                if timeout_s and (
+                    self._queue.full() or self._media_bytes + size > self._media_limit
+                ):
+                    self._counts["backpressure"] += 1
+                if not self._media_ready.wait_for(
+                    lambda: self._media_bytes + size <= self._media_limit, timeout_s
+                ):
+                    raise queue.Full
+                self._media_bytes += size
+            try:
+                self._queue.put(
+                    (seq // self._queue.maxsize, priority, seq, row),
+                    timeout=max(0, deadline - time.monotonic()),
+                )
+            except queue.Full:
+                with self._media_ready:
+                    self._media_bytes -= size
+                raise
+            self._sequence += 1
         except queue.Full:
             self._counts["dropped"] += 1
+            self._counts["dropped_" + kind] += 1
             return False
         except (ValueError, OverflowError, TypeError):
             self._counts["invalid"] += 1
@@ -156,7 +189,12 @@ class Recorder:
 
     def stats(self):
         self.check()
-        return {**self._counts, "queued": self._queue.qsize()}
+        return {
+            **self._counts,
+            "queued": self._queue.qsize(),
+            "batch_target": self._batch_target,
+            "pending_media_bytes": self._media_bytes,
+        }
 
     def _write(self, db, batch):
         # A pose becomes visible to later batches only if its write commits.
@@ -198,15 +236,40 @@ class Recorder:
                 self._ready.set()
                 while not self._closed.is_set() or not self._queue.empty():
                     try:
-                        batch = [self._queue.get(timeout=0.1)]
+                        batch = [self._queue.get(timeout=0.1)[-1]]
                     except queue.Empty:
                         continue
-                    while len(batch) < min(8, profile.queue_depth):
+                    end = time.monotonic() + self._delay
+                    while len(batch) < self._batch_target:
+                        wait = 0 if self._closed.is_set() else max(0, end - time.monotonic())
                         try:
-                            batch.append(self._queue.get_nowait())
+                            batch.append(self._queue.get(timeout=wait)[-1])
                         except queue.Empty:
                             break
-                    self._write(db, batch)
+                    started = time.monotonic()
+                    try:
+                        self._write(db, batch)
+                    finally:
+                        with self._media_ready:
+                            self._media_bytes -= sum(
+                                len(row.get("payload", b"")) for row in batch
+                            )
+                            self._media_ready.notify_all()
+                    elapsed = time.monotonic() - started
+                    self._counts["batches"] += 1
+                    self._counts["largest_batch"] = max(
+                        self._counts["largest_batch"], len(batch)
+                    )
+                    if self._queue.qsize() or len(batch) == self._batch_target:
+                        self._batch_target = min(
+                            profile.queue_depth, max(2, self._batch_target * 2)
+                        )
+                        self._delay = min(0.020, max(0.004, elapsed))
+                    else:
+                        self._batch_target = max(
+                            min(2, profile.queue_depth), self._batch_target // 2
+                        )
+                        self._delay = max(0.002, self._delay / 2)
         except Exception as exc:  # noqa: BLE001 - surface storage failure to the executor
             self._failure = exc
         finally:
@@ -238,9 +301,11 @@ def configure(node):
         max_pose_age_s=param("max_pose_age_s", 0.25),
     )
 
+    timeout = param("submit_timeout_s", 0.0)
+
     def make_callback(kind, topic):
         def receive(message):
-            recorder.submit(kind, topic, message)
+            recorder.submit(kind, topic, message, timeout_s=timeout)
 
         return receive
 

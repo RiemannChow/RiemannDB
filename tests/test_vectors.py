@@ -8,6 +8,22 @@ from riemanndb import MemoryDB, Policy, retrieval
 
 
 class BackendTests(unittest.TestCase):
+    @unittest.skipUnless(retrieval._native, "requires Rust")
+    def test_bounded_incremental_index_leaves_snapshot_unchanged(self):
+        with MemoryDB(":memory:", backend="rust") as db:
+            db.remember("a", vector=[1, 0])
+            db.build_vector_index(persist=True)
+            before = db.resource_usage()["index_reserved_bytes"]
+            db.remember("b", vector=[0, 1])
+            db.remember("c", vector=[-1, 0])
+            self.assertEqual(db.extend_vector_index(batch=1), 1)
+            self.assertGreater(db.resource_usage()["index_reserved_bytes"], before)
+            self.assertEqual(db.search(vector=[-1, 0], approximate=True, limit=1)[0].text, "c")
+            self.assertEqual(db.extend_vector_index(), 1)
+            self.assertEqual(db.extend_vector_index(), 0)
+            self.assertEqual(db.load_vector_index(), 1)
+            self.assertEqual(db.extend_vector_index(), 2)
+
     def test_optional_backend(self):
         with patch.object(retrieval, "_native", None):
             with MemoryDB(":memory:") as db:

@@ -42,13 +42,13 @@ class DeviceProfile:
 
 PROFILES = {
     "generic": DeviceProfile(
-        "generic", 64, ResourceLimits(512 * MIB, 2 * MIB, 16 * MIB), 8, 2 * MIB
+        "generic", 64, ResourceLimits(512 * MIB, 2 * MIB, 16 * MIB), 32, 2 * MIB
     ),
     "raspberry-pi": DeviceProfile(
-        "raspberry-pi", 96, ResourceLimits(512 * MIB, 4 * MIB, 32 * MIB), 8, 2 * MIB
+        "raspberry-pi", 96, ResourceLimits(512 * MIB, 4 * MIB, 32 * MIB), 32, 2 * MIB
     ),
     "jetson": DeviceProfile(
-        "jetson", 256, ResourceLimits(2048 * MIB, 16 * MIB, 128 * MIB), 16, 4 * MIB
+        "jetson", 256, ResourceLimits(2048 * MIB, 16 * MIB, 128 * MIB), 64, 4 * MIB
     ),
 }
 
