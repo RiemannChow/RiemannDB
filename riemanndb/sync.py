@@ -156,7 +156,7 @@ def _apply_withdrawal(db, marker):
     )
 
 
-def _describe(db, key, now, *, binary=None):
+def _describe(db, key, now, *, binary=None, streaming=False):
     try:
         chain = intelligence.trace(db, key, now)
     except KeyError:
@@ -194,12 +194,15 @@ def _describe(db, key, now, *, binary=None):
         "vector": vector,
         "space": row["space"] or "default",
     }
-    media = db.execute(
-        """SELECT payload,compressed,digest FROM memories LEFT JOIN media USING(id)
-        WHERE id=?""",
-        (key,),
-    ).fetchone()
-    payload = recovery.unpack_payload(*media)
+    if streaming:
+        payload = None  # The streaming reader verifies payloads directly from this snapshot.
+    else:
+        media = db.execute(
+            """SELECT payload,compressed,digest FROM memories LEFT JOIN media USING(id)
+            WHERE id=?""",
+            (key,),
+        ).fetchone()
+        payload = recovery.unpack_payload(*media)
     if binary is None:
         props["payload"] = base64.b64encode(payload).decode("ascii")
     else:

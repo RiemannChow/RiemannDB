@@ -266,6 +266,11 @@ def snapshot(
                 if new_replica:
                     # A snapshot can reuse both local IDs and sequences already
                     # acknowledged by a receiver. Never resume the old feed.
+                    copy.execute("""CREATE TABLE IF NOT EXISTS lineage(
+                        id INTEGER PRIMARY KEY CHECK(id=1), parent TEXT NOT NULL,
+                        generation INTEGER NOT NULL CHECK(generation>0))""")
+                    copy.execute("""INSERT OR REPLACE INTO lineage SELECT 1, replica,
+                        coalesce((SELECT generation FROM lineage),0)+1 FROM config""")
                     copy.execute("UPDATE config SET replica=lower(hex(randomblob(16)))")
                     from .governance import exists
 

@@ -5,7 +5,7 @@ import unittest
 from importlib.util import find_spec
 from pathlib import Path
 
-from riemanndb import CapacityError, IntegrityError, MemoryDB, SyncResult
+from riemanndb import CapacityError, FrameStore, IntegrityError, MemoryDB, SyncResult
 
 
 class TransferTests(unittest.TestCase):
@@ -53,6 +53,56 @@ class TransferTests(unittest.TestCase):
             dest.apply_chunks(self.frames(after=1), **self.options)
             self.assertEqual(dest.get(2).metadata, {"room": 1})
             self.assertTrue(dest.check_integrity())
+
+    def test_durable_frame_resume_and_reconciliation(self):
+        source = self.source
+        path = self.path.with_suffix(".part")
+        with (
+            FrameStore(self.path.with_suffix(".wire"), secret=self.secret) as outgoing,
+            MemoryDB(self.path) as receiver,
+        ):
+            self.assertEqual(receiver.sync_plan(source.feed_state())["action"], "pull")
+            outgoing.append(source.stream_chunks(after=0, secret=self.secret, chunk_bytes=1024))
+            frames = outgoing.frames()
+            with FrameStore(path, secret=self.secret) as part:
+                part.append([next(frames), next(frames)])
+                self.assertGreater(part.offset, 0)
+                with self.assertRaisesRegex(ValueError, "incomplete"):
+                    receiver.apply_chunks(part.frames(), **self.options)
+                self.assertEqual(receiver.sync_cursor(source.replica_id), 0)
+            with FrameStore(path, secret=self.secret) as part:
+                with self.assertRaises(ValueError):
+                    part.append(self.frames())
+                part.append(outgoing.frames(part.offset))
+                receiver.apply_chunks(part.frames(), **self.options)
+            self.assertEqual(receiver.read_payload(1), self.payload)
+            self.assertEqual(receiver.sync_plan(source.feed_state())["action"], "current")
+            backup = source.backup(self.path.with_suffix(".backup"))
+            restored = MemoryDB.restore(backup, self.path.with_suffix(".restored"))
+            with MemoryDB(restored) as writer:
+                state = writer.feed_state()
+                self.assertEqual(state["generation"], 1)
+                self.assertEqual(state["parent"], source.replica_id)
+                self.assertEqual(receiver.sync_plan(state)["action"], "reconcile")
+                receiver.retire_peer(source.replica_id)
+                self.assertEqual(receiver.sync_plan(state)["action"], "pull")
+                self.assertTrue(receiver.check_integrity())
+
+    def test_compressed_stream_is_verified_and_reassembled(self):
+        import zlib
+
+        self.source._db.execute(
+            "UPDATE media SET compressed=1,payload=?", (zlib.compress(self.payload),)
+        )
+        with MemoryDB(self.path) as db:
+            db.apply_chunks(
+                self.source.stream_chunks(after=0, secret=self.secret, chunk_bytes=1024),
+                **self.options,
+            )
+            self.assertEqual(db.read_payload(1), self.payload)
+        self.source._db.execute("UPDATE media SET payload=x'00'")
+        with self.assertRaises(IntegrityError):
+            list(self.source.stream_chunks(after=0, secret=self.secret))
 
     def test_drop_mix_reorder_duplicate_and_resume(self):
         parts = list(self.frames())

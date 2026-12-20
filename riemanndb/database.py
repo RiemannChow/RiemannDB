@@ -220,6 +220,70 @@ class MemoryDB:
             self._indexes.clear()
         return result
 
+    def feed_state(self) -> dict:
+        """Exchange with an authenticated peer before choosing the next range."""
+        with self._transaction(write=False) as db:
+            parent, generation = (None, 0)
+            if governance.exists(db, "lineage"):
+                parent, generation = db.execute(
+                    "SELECT parent,generation FROM lineage"
+                ).fetchone()
+            high = db.execute(
+                "SELECT coalesce(max(seq),0) FROM sqlite_sequence WHERE name='outbox'"
+            ).fetchone()[0]
+            return {
+                "peer": self.replica_id,
+                "parent": parent,
+                "generation": generation,
+                "high": high,
+                "floor": governance.floor(db),
+            }
+
+    def sync_plan(self, state: dict) -> dict:
+        """Read-only comparison. Never authorize or retire a peer based on a report."""
+        with self._transaction(write=False) as db:
+            peer = state["peer"]
+            progress = sync.cursor(db, peer)
+            high = sync._integer(state["high"], 0)
+            floor = sync._integer(state["floor"], 0, high)
+            parent = state["parent"]
+            if peer == self.replica_id or sync._retired(db, peer):
+                action = "reject"
+            elif parent and sync.cursor(db, parent) and not sync._retired(db, parent):
+                action = "reconcile"
+            elif progress > high or (
+                0 < progress < floor and not governance.covered(db, peer, floor)
+            ):
+                action = "reseed"
+            else:
+                action = "pull" if progress < high else "current"
+            return {"action": action, "after": progress, "through": high}
+
+    def stream_chunks(
+        self,
+        *,
+        after: int,
+        secret: bytes,
+        encryption_key: bytes | None = None,
+        chunk_bytes: int = 256 * 1024,
+        max_bytes: int = transfer.DEFAULT_LIMIT,
+    ):
+        """Stream a validated entry. Drain into a FrameStore before network I/O."""
+        with self._transaction(write=False) as db:
+            frames = transfer.export(
+                db,
+                self.replica_id,
+                finite(self._clock(), "clock"),
+                after,
+                secret,
+                encryption_key,
+                chunk_bytes,
+                max_bytes,
+                streaming=True,
+            )
+            if frames:
+                yield from frames
+
     def export_chunks(
         self,
         *,
@@ -254,10 +318,18 @@ class MemoryDB:
     ) -> sync.SyncResult:
         """Authenticate and assemble one complete entry before taking the writer lock."""
         self._require_writer()
-        after, entries, low, payload = transfer.receive(
-            chunks, peer, secret, encryption_key, max_bytes
-        )
-        with self._transaction() as db:
+        with (
+            transfer.receive(
+                chunks,
+                peer,
+                secret,
+                encryption_key,
+                max_bytes,
+                memory=(self._key is not None and encryption_key is None)
+                or not self._db.execute("PRAGMA database_list").fetchone()[2],
+            ) as (after, entries, low, payload),
+            self._transaction() as db,
+        ):
             result = sync.apply_entries(self, db, peer, after, entries, low, binary=payload)
         if result.removed:
             self._indexes.clear()
@@ -683,7 +755,8 @@ class MemoryDB:
             _name(fact, "fact")
         if episode is not None:
             _name(episode, "episode")
-        if not isinstance(payload, bytes) or not isinstance(pinned, bool):
+        staged = origin is not None and isinstance(payload, transfer.Payload)
+        if (not staged and not isinstance(payload, bytes)) or not isinstance(pinned, bool):
             raise TypeError("payload must be bytes and pinned must be bool")
         if metadata is not None and not isinstance(metadata, dict):
             raise TypeError("metadata must be a JSON object")
@@ -709,7 +782,11 @@ class MemoryDB:
         base = priority(importance, confidence, 0)
         if observed_at is not None:
             observed_at = finite(observed_at, "observed_at")
-        checksum = hashlib.sha256(payload).digest() if payload else None
+        checksum = (
+            (payload.digest if staged else hashlib.sha256(payload).digest())
+            if payload
+            else None
+        )
         event_key = fingerprint = None
         if event_id is not None:
             event_key = events.digest((source, event_id))
@@ -792,7 +869,9 @@ class MemoryDB:
                 "INSERT INTO content_checks VALUES(?,?)",
                 (key, codec.content_digest(meta, blob)),
             )
-        if payload:
+        if staged and payload:
+            payload.save(db, key)
+        elif payload:
             db.execute("INSERT INTO media(id,payload) VALUES(?,?)", (key, payload))
         retention.maintain(db, self.policy, now, writing=key, defer=self._worker is not None)
         if assertion is not None:
