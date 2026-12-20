@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.5.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.6.0-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -54,6 +54,10 @@ with MemoryDB("robot.db") as db:
 ## v1.5 生产运维
 
 通过进程管理器运行单个 `riemanndb-admin protect robot.db vault --cycles 0 --interval 86400 --keep 7`，每天备份并演练恢复，成功后才轮换。`diagnose robot.db --min-free-bytes 104857600` 输出 JSON 告警，告警退出码为 3。用 `drill backup.db scratch` 在已有目录演练。所有写入端停机后用 `rollout robot.db slot` 创建新目录和校验后的副本。只读验证 `slot/current.db`。首次写入前可执行 `rollback slot` 切回旧库并启用旧程序，出现新写入需先对账。请使用支持符号链接的私有目录。
+
+## v1.6 板端验收
+
+Jetson 和树莓派各运行 `riemanndb-endurance`，使用 `--require-board --duration 7d`，通过 `--wear-counter` 和 `--max-wear-delta` 指定厂商工具输出的单调整数文件与增量上限。另跑 24h 和 72h。`--production-retention` 启用设备真实保留策略。独立测试板执行 `riemanndb-durability write trial.db --board jetson`，将最后一条完整 JSON 回执保存在板外。实验室完成断电试验后用 `riemanndb-durability verify trial.db --board jetson --receipt last.json` 逐条核对。启动 ID 变化只能证明重启，另需电源控制器的独立记录。
 
 ## 1.1 生产验证
 

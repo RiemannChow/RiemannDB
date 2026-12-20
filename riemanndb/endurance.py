@@ -19,6 +19,14 @@ from .model import finite
 DURATIONS = {"24h": 86400, "72h": 259200, "7d": 604800}
 
 
+def wear_value(path):
+    """Read a monotonic integer in the vendor tool's native units."""
+    value = int(Path(path).read_text().strip())
+    if value < 0:
+        raise ValueError("negative wear counter")
+    return value
+
+
 def _temperature():
     values = []
     for entry in Path("/sys/class/thermal").glob("thermal_zone*/temp"):
@@ -46,6 +54,9 @@ def run(
     emit=None,
     max_p99_ms=None,
     min_rows_s=None,
+    wear_counter=None,
+    max_wear_delta=None,
+    production_retention=False,
 ):
     """Report commit latency over the most recent 4096 batches. Zero Hz saturates the writer."""
     for value in (seconds, checkpoint):
@@ -64,6 +75,9 @@ def run(
     for cutoff in (max_p99_ms, min_rows_s):
         if cutoff is not None and finite(cutoff, "threshold") <= 0:
             raise ValueError("thresholds must be positive")
+    if max_wear_delta is not None and (wear_counter is None or max_wear_delta < 0):
+        raise ValueError("expected a wear counter and nonnegative limit")
+    baseline = last_wear = wear_value(wear_counter) if wear_counter is not None else None
     board = probe(directory, profile, require_board=require_board)
     selected = profile_for(board["profile"])
     info = {
@@ -82,6 +96,14 @@ def run(
         archive_after_s=120,
         retry_window_s=300,
     )
+    if production_retention:
+        policy = Policy(
+            budget_bytes=selected.budget_mib << 20,
+            warm_after_s=3600,
+            cold_after_s=86400,
+            archive_after_s=30 * 86400,
+        )
+    info["production_retention"] = production_retention
     payload = os.urandom(payload_bytes)
     latencies = deque(maxlen=4096)
     commits = rows = 0
@@ -145,6 +167,16 @@ def run(
                     "free_disk_bytes": shutil.disk_usage(tmp).free,
                     "max_zone_c": _temperature(),
                 }
+                if wear_counter is not None:
+                    current = wear_value(wear_counter)
+                    if current < last_wear:
+                        raise ValueError("wear counter regressed")
+                    last_wear = current
+                    report.update(
+                        wear_start=baseline,
+                        wear_delta=current - baseline,
+                        max_wear_delta=max_wear_delta,
+                    )
                 if emit:
                     emit({**report, "stage": "checkpoint"})
                 next_report = after + checkpoint
@@ -157,6 +189,8 @@ def run(
             if not reopened.get(anchor).pinned or reopened.read_payload(keys[-1]) != payload:
                 raise RuntimeError("restart verification failed")
         reasons = []
+        if max_wear_delta is not None and last_wear - baseline > max_wear_delta:
+            reasons.append("wear")
         if max_p99_ms is not None and worst > max_p99_ms:
             reasons.append("p99")
         if min_rows_s is not None and rows / elapsed < min_rows_s:
@@ -183,6 +217,9 @@ def main(argv=None):
         "--profile", default="auto", choices=["auto", "generic", "jetson", "raspberry-pi"]
     )
     parser.add_argument("--require-board", action="store_true")
+    parser.add_argument("--wear-counter", type=Path)
+    parser.add_argument("--max-wear-delta", type=int)
+    parser.add_argument("--production-retention", action="store_true")
     parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--hz", type=float, default=2)
     parser.add_argument("--payload-bytes", type=int, default=1024)
