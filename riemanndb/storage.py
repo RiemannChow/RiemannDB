@@ -66,6 +66,7 @@ def breakdown(db):
             "fact_versions",
             "fact_withdrawals",
             "sync_progress",
+            "retired_peers",
             "withdrawal_links",
             "tombstones",
             "redactions",

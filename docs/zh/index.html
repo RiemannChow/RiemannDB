@@ -254,6 +254,7 @@ riemanndb-device --directory . --profile auto</code></pre>
         <dt id="api-stats">stats() → dict</dt><dd>查看 records、cold、used_bytes 和 budget_bytes。统计包含等待清理的过期记录。</dd>
         <dt id="api-publish">publish(keys) → int</dt><dd>按依赖顺序登记要共享的本地记录。</dd>
 <dt id="api-sync_cursor">sync_cursor(peer) → int</dt><dd>读取指定副本已提交的同步游标。</dd>
+<dt id="api-retire_peer">retire_peer(peer) → int</dt><dd>永久拒收旧发送端的数据，返回清除的导入记录和依赖记录总数。</dd>
 <dt id="api-export_changes">export_changes(*, after, secret, limit=64, max_bytes=33554432)</dt><dd>返回认证包，已追平时返回 None。</dd>
 <dt id="api-apply_changes">apply_changes(packet, *, peer, secret) → SyncResult</dt><dd>校验并提交整批记录，同步更新游标。</dd>
 <dt id="api-set_storage_budget">set_storage_budget(database_bytes, *, reserve_bytes=0)</dt><dd>设置主文件共享上限和维护预留空间。</dd>
@@ -385,7 +386,8 @@ with MemoryDB(":memory:") as rover, MemoryDB(":memory:") as dock:
 <p>两台设备预先交换副本 ID，并安全配置独立的 32 字节随机共享密钥。不要复用数据库密钥。仅信任获准写入的设备。包使用 HMAC-SHA256 校验，数据库加密不会加密导出包。每个库只有一条共享流，获准的接收方可以看到所有已发布的内容，包括附件、向量和元数据。</p>
 <p>默认每包最多 64 条，可用 <code>limit</code> 调至 512 条，<code>max_bytes</code> 最多 32 MiB。若首条超限，抛出 CapacityError。发送方返回 None 表示已追平。接收方把数据与游标一起提交，丢包或重叠时按已提交游标重新导出。读取 <code>SyncResult.skipped</code> 排查到期或缺少证据的记录。同步设备时钟，并统一坐标系和向量空间名称。</p>
 <p>同一事实依次比较观测时间、置信度、副本 ID 与原始行 ID。来源名加上副本 ID 前缀，信任、固定标志和命中次数由接收端管理。共享记录被删除或淘汰后，下次同步也会删除接收端的对应记录和依赖结论。离线副本、旧包和旧备份仍需单独管理。</p>
-<p>导入的记录不能转发。反向同步时交换角色。每条已删除的共享记录保留一条无正文标记，占用额外磁盘。备份保留副本 ID 和游标，不能将同一备份分叉为多个写入端。回退到过期快照后，须重新建立副本并核对删除记录。</p>
+<p>导入的记录不能转发。反向同步时交换角色。每条已删除的共享记录保留一条标记。备份和升级保留发送端 ID，恢复会生成新的发送端 ID 并保留接收游标，避免旧确认进度掩盖新写入。</p>
+<p><strong>恢复写入端</strong> 停止旧写入端，先核对快照之后的新增和删除记录，再共享恢复后的数据。为各接收端备份。若要替换旧数据流，在配对新 ID 前调用 <code>receiver.retire_peer(old_id)</code>。这会永久拒收旧数据流，清除其导入记录及依赖判断。重新配置来源信任，从零同步新数据流。跳过退役会保留旧副本，可能造成记录或投票重复。</p>
 <p><strong>1.0.1 修复说明</strong> 建议同步双方一起升级到 1.0.1。接收端按发布顺序处理同一时刻的替换和撤回。新结论到期后，同一来源的旧结论也会失效。导入记录过期或被淘汰时，仍依赖它的结论会保留撤回所需的副本 ID 和记录 ID。如果 1.0.0 已丢失对应关系或确认了未正确处理的更新，升级无法恢复这段历史，请对照可信数据源核对旧副本。</p>
 <p>请先升级接收端，再升级发送端。撤回已共享的当前事实时，同步包会携带事实键摘要和观测时间。即使离线设备从其他来源收到相同时间或更早的记录，也不会重新启用旧答案。只有更新的观测才能恢复该事实。旧版已丢失的撤回信息需要对照可信副本核对。</p>
 <h3 id="transfer">加密传输大型附件</h3>
