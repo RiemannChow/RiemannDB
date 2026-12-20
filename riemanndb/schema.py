@@ -269,6 +269,15 @@ def install_tracking(db: sqlite3.Connection) -> None:
     ) WITHOUT ROWID""")
     db.execute("""CREATE INDEX IF NOT EXISTS by_withdrawal
                   ON withdrawal_links(peer,remote_id)""")
+    # Keep the missing parent edge so trace() still rejects broken evidence.
+    # Also link each surviving child to the previous generation so a later
+    # purge can reach it, regardless of the order intermediate claims vanish.
+    db.execute("""CREATE TRIGGER IF NOT EXISTS preserve_local_ancestry BEFORE DELETE ON memories
+        WHEN EXISTS(SELECT 1 FROM evidence WHERE parent=old.id) BEGIN
+            INSERT OR IGNORE INTO evidence(child,parent)
+            SELECT next.child,prev.parent FROM evidence next JOIN evidence prev
+            ON prev.child=old.id WHERE next.parent=old.id;
+        END""")
     db.execute("""CREATE TRIGGER IF NOT EXISTS preserve_withdrawals BEFORE DELETE ON memories
         WHEN EXISTS(SELECT 1 FROM evidence WHERE parent=old.id) BEGIN
             INSERT OR IGNORE INTO withdrawal_links

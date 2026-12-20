@@ -108,7 +108,7 @@ To opt in to approximate search after ingesting vectors, call `db.build_vector_i
 
 SQLite files are plaintext by default. Install `python -m pip install ".[encryption]"` and use `MemoryDB(path, key=key)` for SQLCipher. Use `MemoryDB.open_profile(root, profile, key=key)` with a dedicated file and a different random 32-byte key for each user. The application authenticates users and retrieves keys from device storage. Use `read_only=True` for readers.
 
-Create an encrypted copy with `db.backup(new_path, key=new_key)`. Use `db.purge(id)` to remove dependent claims and rebuild indexes. This leaves earlier backups untouched and cannot guarantee physical erasure. [Security guide](https://riemannchow.github.io/RiemannDB/#security)
+Create an encrypted copy with `db.backup(new_path, key=new_key)`. Use `db.purge(id)` to remove dependent claims and rebuild indexes. If an intermediate claim expires or is forgotten, the surviving links still support later deletion. Upgrading cannot reconstruct links already lost. This leaves earlier backups untouched and cannot guarantee physical erasure. [Security guide](https://riemannchow.github.io/RiemannDB/#security)
 
 ## Reliability and recovery
 

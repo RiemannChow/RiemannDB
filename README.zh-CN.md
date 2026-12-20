@@ -108,7 +108,7 @@ with MemoryDB(":memory:", clock=lambda: 100) as db:
 
 默认存储为明文。安装 `python -m pip install ".[encryption]"` 后可用 `MemoryDB(path, key=key)` 开启 SQLCipher。使用 `MemoryDB.open_profile(root, profile, key=key)` 为每个用户分配独立文件及密钥。应用负责身份验证并从设备密钥库提供 32 字节随机密钥。只读连接使用 `read_only=True`。
 
-用 `db.backup(new_path, key=new_key)` 生成加密副本。`db.purge(id)` 会删除依赖该记录的判断并重建索引，无法清理历史备份或保证物理擦除。[完整指南](https://riemannchow.github.io/RiemannDB/zh/#security)
+用 `db.backup(new_path, key=new_key)` 生成加密副本。`db.purge(id)` 会删除依赖该记录的判断并重建索引。即使中间判断过期或被遗忘，后续清除仍能找到下游记录。升级无法重建此前已丢失的关联，也无法清理历史备份或保证物理擦除。[完整指南](https://riemannchow.github.io/RiemannDB/zh/#security)
 
 ## 可靠性与恢复
 
