@@ -301,3 +301,19 @@ $("#reportData").addEventListener("input", event => {
     state.textContent = t("Paste one complete acceptance report.", "请粘贴一份完整的验收报告。");
   }
 });
+
+// The same two-source rule as the episode example, without a database or network.
+const episodeChoices = all(".episode-options button");
+const episodeAnswer = $("#episode-answer");
+const episodeLabels = [
+  t("Table · Both sources agree", "桌上 · 两个来源一致"),
+  t("Unknown · Conflicting reports withdraw the summary", "未知 · 线索冲突，撤回旧归纳"),
+  t("Unknown · One more source needed", "未知 · 还需要一个独立来源"),
+];
+episodeChoices.forEach((button, index) => {
+  button.addEventListener("click", () => {
+    episodeChoices.forEach(choice => choice.setAttribute("aria-pressed", String(choice === button)));
+    episodeAnswer.dataset.unknown = String(index !== 0);
+    episodeAnswer.textContent = episodeLabels[index];
+  });
+});

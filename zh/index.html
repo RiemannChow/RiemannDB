@@ -38,7 +38,7 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .6A11.6 11.6 0 0 0 8.33 23.2c.58.1.8-.25.8-.56v-2.2c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.09-.71.09-.71 1.17.08 1.78 1.2 1.78 1.2 1.05 1.79 2.75 1.28 3.42.98.11-.76.42-1.28.75-1.58-2.59-.29-5.32-1.29-5.32-5.78 0-1.27.46-2.33 1.2-3.14-.12-.3-.52-1.5.12-3.09 0 0 .98-.31 3.2 1.2a11 11 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.59.24 2.79.12 3.09.74.81 1.2 1.87 1.2 3.14 0 4.5-2.74 5.48-5.34 5.77.42.36.79 1.07.79 2.15v3.25c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .6Z"/></svg></a>
     <button id="menu" aria-label="章节目录" aria-expanded="false" aria-controls="chapters"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   </div>
-  <div id="chapters" hidden><a href="#start">快速接入</a><a href="#replay">查询回放</a><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#acceptance">1.0 升级与上线验收</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a></div>
+  <div id="chapters" hidden><a href="#start">快速接入</a><a href="#replay">查询回放</a><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#release-2-0">从观察到记忆</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#acceptance">1.0 升级与上线验收</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a></div>
 </nav>
 <div id="progress"></div>
 </header>
@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.1.1</div>
+    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v2.0.0</div>
     <h1>让机器人<br>记住身边的世界<em>.</em></h1>
     <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
     <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
@@ -67,7 +67,7 @@
 </section>
 </div>
 <div class="docs wrap">
-<aside><div><strong>开始使用</strong><a href="#start">快速接入</a><a href="#replay">查询回放</a><strong>工作原理</strong><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><strong>参考资料</strong><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#acceptance">1.0 升级与上线验收</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">查看源代码 ↗</a></div></aside>
+<aside><div><strong>开始使用</strong><a href="#start">快速接入</a><a href="#replay">查询回放</a><strong>工作原理</strong><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><strong>参考资料</strong><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#release-2-0">从观察到记忆</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#acceptance">1.0 升级与上线验收</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">查看源代码 ↗</a></div></aside>
 <article>
 <section id="start">
 <div class="kicker">指南 &nbsp;/&nbsp; 01</div>
@@ -85,7 +85,7 @@ python3 -m unittest discover -v</code></pre>
       <pre><code># 开发机
 python -m pip wheel --no-deps . -w dist
 # 设备端，进入复制来的 wheel 所在目录
-python -m pip install --no-index riemanndb-1.1.1-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-2.0.0-py3-none-any.whl</code></pre>
       <h3>写入并找回第一条记忆</h3>
       <pre><code class="python">from riemanndb import MemoryDB
 
@@ -226,15 +226,15 @@ riemanndb-device --directory . --profile auto</code></pre>
 <p>以下数值是可复测的初始配置，尚未在实体开发板上标定。<code>auto</code> 根据 Linux 设备树选择配置，识别失败使用 generic。已有数据库保留原来的逻辑容量和分层策略。</p>
 <table><thead><tr><th>配置</th><th>逻辑容量 / 主文件上限</th><th>缓存 / 索引预算</th><th>队列 / 单帧上限</th></tr></thead>
 <tbody>
-<tr><td>generic</td><td>64 / 512 MiB</td><td>2 / 16 MiB</td><td>8 / 2 MiB</td></tr>
-<tr><td>raspberry-pi</td><td>96 / 512 MiB</td><td>4 / 32 MiB</td><td>8 / 2 MiB</td></tr>
-<tr><td>jetson</td><td>256 / 2048 MiB</td><td>16 / 128 MiB</td><td>16 / 4 MiB</td></tr>
+<tr><td>generic</td><td>64 / 512 MiB</td><td>2 / 16 MiB</td><td>32 / 2 MiB</td></tr>
+<tr><td>raspberry-pi</td><td>96 / 512 MiB</td><td>4 / 32 MiB</td><td>32 / 2 MiB</td></tr>
+<tr><td>jetson</td><td>256 / 2048 MiB</td><td>16 / 128 MiB</td><td>64 / 4 MiB</td></tr>
 </tbody></table>
 <p>启用录制前，请确认话题和存储目录。以下命令将消息记录到当前目录的明文文件。敏感数据请先安装 <code>python -m pip install ".[encryption]"</code>，并添加 <code>-p key_file:=/run/secrets/robot.key</code>。密钥文件须仅属当前用户可读，内容为 32 个原始随机字节。密钥值不会通过 ROS 参数传递。</p>
 <pre><code>riemanndb-ros2 --ros-args -p database:=robot.db -p robot_id:=rover</code></pre>
 <p>使用 <code>image_topic</code>、<code>odometry_topic</code> 和 <code>imu_topic</code> 修改话题。每个节点只接入一台机器人。机器人 ID、消息类型、实际话题和纳秒时间戳共同识别事件。时钟重置或回放不同数据集时，更换 <code>robot_id</code>。ROS 消息经 DDS 传输，请将通信域限制在获准访问的设备上。</p>
 <p>录制器保留压缩图像原文、里程计位置，以及 IMU 的角速度和线加速度。图像与 IMU 关联已收到的最近一个历史位姿，默认最多相差 0.25 秒。使用同一时钟，按需调整 <code>max_pose_age_s</code>。没有有效位姿时位置为空。坐标采用里程计参考系，不执行 TF 变换。</p>
-<p>回调将消息放入有界队列。独立线程每批最多写入 8 条。队列满时丢弃新消息，每 5 秒输出入队、处理、丢弃、无效和拒绝计数。正常退出会等待队列写完，突然掉电会丢失尚未提交的消息。<a href="https://github.com/RiemannChow/RiemannDB/tree/main/integrations/ros2">查看 ROS 2 包、配置和测试 ↗</a></p>
+<p>回调将消息放入有界队列。写入批量根据负载调整。待写图像总量在通用和树莓派配置下最多 32 MiB，Jetson 配置下最多 64 MiB。队列满时丢弃新消息，每 5 秒输出入队、处理、丢弃、无效和拒绝计数。正常退出会等待队列写完，突然掉电会丢失尚未提交的消息。<a href="https://github.com/RiemannChow/RiemannDB/tree/main/integrations/ros2">查看 ROS 2 包、配置和测试 ↗</a></p>
 </section>
 <section id="api">
 <div class="kicker">指南 &nbsp;/&nbsp; 06</div>
@@ -275,6 +275,27 @@ riemanndb-device --directory . --profile auto</code></pre>
         <tr><td>forget_below</td><td>0.02</td><td>范围 [0, 0.1)，0 关闭到期遗忘</td></tr>
       <tr><td>retry_window_s</td><td>30 天</td><td>删除后的重试保护期，从首次写入开始计时</td></tr>
 </tbody></table>
+<h3 id="release-2-0">v2.0 情景与语义记忆</h3>
+<p>写入时指定 <code>episode</code>，在元数据中提供应用生成的 <code>subject</code>、<code>property</code>、<code>value</code> 标签。<code>replay_episode()</code> 按观测时间回放，<code>associated()</code> 关联同一情景中时间相近的其他模态。新标签到达后再次调用 <code>consolidate()</code>。默认至少两个来源，每个来源的最新判断必须一致，冲突时撤回旧归纳。用 <code>recall()</code> 查询结论，<code>trace()</code> 追溯证据。<code>manage_episode()</code> 支持 pin、release、archive、purge，清除会连带删除其他情景中的依赖判断。</p>
+<div class="episode-vote">
+<strong>同一串钥匙，两条线索</strong><p>选择麦克风提供的线索，观察归纳如何变化。此处为本地模拟，程序示例可直接运行。</p>
+<div class="episode-source"><i></i>09:41:20 &nbsp; 相机 · 桌上</div>
+<div class="episode-options" role="group" aria-label="同一串钥匙，两条线索"><button type="button" data-vote="0" aria-pressed="true">麦克风 · 桌上</button><button type="button" data-vote="1" aria-pressed="false">麦克风 · 门口</button><button type="button" data-vote="2" aria-pressed="false">麦克风 · 无记录</button></div>
+<output id="episode-answer" aria-live="polite">桌上 · 两个来源一致</output>
+</div>
+<pre><code class="python">from riemanndb import MemoryDB
+
+with MemoryDB(":memory:", clock=lambda: 100) as db:
+    label = {"subject": "钥匙", "property": "位置", "value": "桌上"}
+    for sensor, kind in [("camera", "image"), ("mic", "audio")]:
+        db.remember("钥匙在桌上", source=sensor, modality=kind,
+                    episode="arrival", metadata=label)
+    photo, sound = db.replay_episode("arrival")
+    assert db.associated(photo.id)[0].id == sound.id
+    key = db.consolidate("arrival", "钥匙", "位置")
+    assert db.recall("钥匙", "位置").value == "桌上"
+    assert len(db.trace(key)) == 3</code></pre>
+<p>固定、解除固定和归档只处理本地记录。清除会删除这段情景中的所有记录及依赖判断。未指定传感器来源时默认只有一票。时间接近只代表可能相关。</p>
 <h3 id="evidence">证据链与冲突推理</h3>
 <p>摄像头在茶几上看到了钥匙，语音却说钥匙在抽屉里。拖动滑块，观察两种来源的可信度如何影响结果。两条观测来自同一时刻，最低分数为 0.60，冲突容差为 0.10。</p>
 <div class="verdict">
@@ -368,6 +389,16 @@ if find_spec("sqlcipher3"):
 <h3 id="shared-budget">跨连接的共享容量预算</h3>
 <p>调用 <code>db.set_storage_budget(512 &lt;&lt; 20, reserve_bytes=16 &lt;&lt; 20)</code> 将主文件限制在 512 MiB，并为维护预留 16 MiB。每个 1.1 写入端获取写锁后重新读取配置，在共享上限与连接上限中取较小值。传入 <code>None</code> 可取消共享上限。启用前先升级所有写入端。</p>
 <p>运行 <code>riemanndb-admin storage robot.db</code> 查看用量。去重摘要、撤回标记、附件、SQLite 索引和持久化向量图都计入预算。SQLite 缺少 dbstat 时，分类明细为 null，上限依然生效。请为日志、临时文件和备份另留磁盘空间。</p>
+<h3 id="release-1-2">v1.2 容量治理</h3>
+<p>回收前为每个接收端调用 <code>sender.acknowledge(receiver.replica_id, 0)</code>，此后仅按已提交的 <code>receiver.sync_cursor(sender.replica_id)</code> 推进。定期调用 <code>govern_storage()</code>，可用空间低于 20% 时加倍处理过期去重记录和已确认的撤回标记，保留事实时间界限。<code>retire_receiver(id)</code> 永久移除下游设备。过旧副本需从空库重新同步。请先升级所有节点。给 <code>storage_forecast()</code> 传入上次采样可按实际页面增长估算剩余秒数，日志空间另留。</p>
+<h3 id="release-1-3">v1.3 传感器写入</h3>
+<p>录制器用 2–20 毫秒合并写入，在每个队列窗口内依次优先处理里程计、图像和 IMU。通过 ROS 2 参数 <code>submit_timeout_s</code> 设置等待上限，默认为零，满队列立即返回。<code>stats()</code> 报告各类丢弃量和批量大小。创建 Rust 索引后调用 <code>extend_vector_index(batch=128)</code> 分批追加向量，尚未追加的数据仍参与检索。持久化新版快照需要重建索引。</p>
+<h3 id="release-1-4">v1.4 可恢复传输</h3>
+<p>通过可信通道交换 <code>feed_state()</code>，拉取前用 <code>receiver.sync_plan(state)</code> 检查回退或换代。将 <code>sender.stream_chunks(...)</code> 通过 <code>append()</code> 存入本次传输专用的 <code>FrameStore</code>。按批次执行 <code>incoming.append(outgoing.frames(incoming.offset))</code>，从原始分块续传。完整后把 <code>incoming.frames()</code> 交给 <code>apply_chunks</code>。配置传输加密密钥才能加密保存分块，确认后清理暂存文件。缺少 blobopen 的驱动最终写入时可能缓存整个附件。</p>
+<h3 id="release-1-5">v1.5 生产运维</h3>
+<p>通过进程管理器运行单个 <code>riemanndb-admin protect robot.db vault --cycles 0 --interval 86400 --keep 7</code>，每天备份并演练恢复，成功后才轮换。<code>diagnose robot.db --min-free-bytes 104857600</code> 输出 JSON 告警，告警退出码为 3。用 <code>drill backup.db scratch</code> 在已有目录演练。所有写入端停机后用 <code>rollout robot.db slot</code> 创建新目录和校验后的副本。只读验证 <code>slot/current.db</code>。首次写入前可执行 <code>rollback slot</code> 切回旧库并启用旧程序，出现新写入需先对账。请使用支持符号链接的私有目录。</p>
+<h3 id="release-1-6">v1.6 板端验收</h3>
+<p>Jetson 和树莓派各运行 <code>riemanndb-endurance</code>，使用 <code>--require-board --duration 7d</code>，通过 <code>--wear-counter</code> 和 <code>--max-wear-delta</code> 指定厂商工具输出的单调整数文件与增量上限。另跑 24h 和 72h。<code>--production-retention</code> 启用设备真实保留策略。独立测试板执行 <code>riemanndb-durability write trial.db --board jetson</code>，将最后一条完整 JSON 回执保存在板外。实验室完成断电试验后用 <code>riemanndb-durability verify trial.db --board jetson --receipt last.json</code> 逐条核对。启动 ID 变化只能证明重启，另需电源控制器的独立记录。</p>
 <h3 id="sync">多设备离线同步</h3>
 <p>用 publish() 显式选定要共享的当前本地记录。先选证据，再选依赖它的结论。接收端用 sync_cursor() 续传，重复的包不会重复写入。传输由应用负责。同步包经过认证，但内容是明文，请使用受保护的通道或加密介质。</p>
 <pre><code class="python">from secrets import token_bytes
@@ -451,7 +482,7 @@ with TemporaryDirectory() as work:
 riemanndb-endurance --directory . --duration 24h --profile jetson --require-board &gt; jetson-24h.jsonl</code></pre>
 <h3 id="acceptance">1.0 升级与上线验收</h3>
 <p>首次以可写方式打开格式 7 的文件时，数据库会补充撤回追踪表。ROS 2 录制器只关联已提交的位姿。新位姿被拒绝且没有可用的历史位姿时，图像和惯性数据保留空坐标。深度校验、备份、恢复和升级都会拒绝范数为零或非有限的向量，包括全零量化向量。</p>
-<p>1.x 保留公开 Python API 的调用方式、参数默认值和返回对象字段。升级前停止写入，将旧库升级为经过校验的新副本，再用应用查询验证。保留原文件供切换前回退。切换后产生的新写入不会自动回传。</p>
+<p>2.0 保留 v1 公开 Python API 的调用方式、参数默认值和返回对象字段。升级前停止写入，将旧库升级为经过校验的新副本，再用应用查询验证。保留原文件供切换前回退。切换后产生的新写入不会自动回传。</p>
 <p>公开接口以 <a href="https://github.com/RiemannChow/RiemannDB/blob/main/tests/api-v1.json">1.0 接口清单 ↗</a> 为准。新增能力会保留已有调用。内部表结构、私有模块和索引缓存不属于稳定接口。不要依赖原始 SQL 布局。SDK 版本和文件格式分别为 <code>__version__</code> 和 <code>FORMAT_VERSION</code>。</p>
 <p>默认写连接仍会原地升级旧库。上线时使用 <code>MemoryDB(path, auto_migrate=False)</code> 拒绝旧格式。只读连接不会升级。以下命令要求目标文件尚不存在，使用 SQLCipher 时给每条命令添加 <code>--key-file</code> 和密钥文件路径。</p>
 <pre><code>riemanndb-admin upgrade robot.db candidate.db
