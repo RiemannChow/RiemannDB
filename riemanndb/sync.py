@@ -41,6 +41,45 @@ def cursor(db, peer):
     return row[0] if row else 0
 
 
+def _retired(db, peer):
+    return (
+        db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='retired_peers'"
+        ).fetchone()
+        and db.execute("SELECT 1 FROM retired_peers WHERE peer=?", (peer,)).fetchone()
+    )
+
+
+def retire(db, peer):
+    """Local operator action only. A new sender cannot retire another peer."""
+    if not cursor(db, peer):
+        raise ValueError("unknown peer")
+    if _retired(db, peer):
+        return 0
+    db.execute("""CREATE TABLE IF NOT EXISTS retired_peers (
+        peer TEXT PRIMARY KEY REFERENCES sync_progress(peer)) WITHOUT ROWID""")
+    db.execute("INSERT INTO retired_peers VALUES(?)", (peer,))
+    roots = [
+        row[0]
+        for row in db.execute(
+            """SELECT local_id FROM origins WHERE peer=?
+        UNION SELECT child FROM withdrawal_links WHERE peer=?""",
+            (peer, peer),
+        )
+    ]
+    # Replacing an entire feed is not a withdrawal of each fact. Preserve
+    # genuine deletion cutoffs but allow verified snapshot facts to be replayed.
+    db.execute(
+        """UPDATE memories SET active=0 WHERE fact IS NOT NULL AND id IN
+        (SELECT local_id FROM origins WHERE peer=?)""",
+        (peer,),
+    )
+    count = security.erase(db, roots)
+    if count:
+        security.finish_purge(db)
+    return count
+
+
 def publish(db, keys, now):
     """Enrol observations without silently disclosing their dependencies."""
     count = 0
@@ -299,6 +338,8 @@ def apply(owner, db, packet, peer, secret):
 
 def apply_entries(owner, db, peer, after, entries, *, binary=None):
     progress = cursor(db, peer)
+    if _retired(db, peer):
+        raise ValueError("retired peer")
     if owner.replica_id == peer:
         raise ValueError("cannot import from the same database lineage")
     last = entries[-1][0]

@@ -250,6 +250,50 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.b.stats()["records"], 0)
         self.assertEqual(self.b.sync_cursor(self.sender), 0)
 
+    def test_snapshot_restore_reseeds_a_writer_without_reusing_acks(self):
+        self.a.publish([self.a.remember("before", fact="cup")])
+        snapshot = self.a.backup(self.root / "snapshot")
+        self.a.publish([self.a.remember("after snapshot")])
+        old_packet = self.packet()
+        self.assertEqual(self.apply(old_packet).cursor, 2)
+        self.b.claim("item", "label", "derived", evidence=[2], confidence=1, source="cam")
+        self.b.remember("local")
+        MemoryDB.upgrade(snapshot, self.root / "upgraded")
+        self.assertEqual(self.open("upgraded").replica_id, self.sender)
+        for name in ("restored", "another"):
+            MemoryDB.restore(snapshot, self.root / name)
+        restored = self.open("restored")
+        peer = restored.replica_id
+        self.assertEqual(len({peer, self.sender, self.open("another").replica_id}), 3)
+        self.assertEqual(self.open("snapshot", read_only=True).replica_id, self.sender)
+        restored.publish([restored.remember("replacement")])
+        self.assertEqual(self.b.sync_cursor(peer), 0)
+        with self.assertRaises(ValueError):
+            self.b.retire_peer(peer)
+        with self.assertRaises(PermissionError):
+            self.open("snapshot", read_only=True).retire_peer(self.sender)
+        self.assertEqual(self.b.retire_peer(self.sender), 3)
+        self.assertEqual(self.b.retire_peer(self.sender), 0)
+        self.b.close()
+        self.b = self.open("base")
+        with self.assertRaisesRegex(ValueError, "retired"):
+            self.apply(old_packet)
+        self.a.publish([self.a.remember("old feed")])
+        with self.assertRaisesRegex(ValueError, "retired"):
+            self.b.apply_chunks(
+                self.a.export_chunks(after=2, secret=self.secret),
+                peer=self.sender,
+                secret=self.secret,
+            )
+        for _ in range(2):
+            frames = restored.export_chunks(after=self.b.sync_cursor(peer), secret=self.secret)
+            self.b.apply_chunks(frames, peer=peer, secret=self.secret)
+        self.assertEqual(self.b.sync_cursor(peer), 2)
+        self.assertCountEqual(
+            [m.text for m in self.b.search()], ["local", "before", "replacement"]
+        )
+        self.assertTrue(self.b.check_integrity())
+
     def test_independent_fact_withdrawal_before_or_after_catchup(self):
         old = self.open("old")
         old.publish([old.remember("desk", fact="cup.place", observed_at=10)])

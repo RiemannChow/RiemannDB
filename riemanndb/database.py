@@ -172,7 +172,7 @@ class MemoryDB:
 
     @property
     def replica_id(self) -> str:
-        """Identity of this database lineage, preserved by backup and restore."""
+        """Feed identity. Backup and upgrade preserve it, restore starts a new feed."""
         return self._db.execute("SELECT replica FROM config").fetchone()[0]
 
     @telemetry.measured
@@ -184,6 +184,15 @@ class MemoryDB:
     def sync_cursor(self, peer: str) -> int:
         """Last durably applied sequence number for this peer, initially zero."""
         return sync.cursor(self._db, peer)
+
+    @telemetry.measured
+    def retire_peer(self, peer: str) -> int:
+        """Permanently reject this peer and purge its imports and dependent claims."""
+        with self._transaction() as db:
+            count = sync.retire(db, peer)
+        if count:
+            self._indexes.clear()
+        return count
 
     @telemetry.measured
     def export_changes(
@@ -975,6 +984,6 @@ class MemoryDB:
     def restore(
         backup: str | Path, destination: str | Path, *, key: bytes | None = None
     ) -> Path:
-        """Restore into a new path, leaving both the backup and any live DB intact."""
+        """Restore with a fresh sender ID, preserving inbound cursors and the backup."""
         with closing(security.connect(backup, read_only=True, key=key)) as source:
-            return recovery.snapshot(source, destination, key=key)
+            return recovery.snapshot(source, destination, key=key, new_replica=True)

@@ -118,6 +118,8 @@ with MemoryDB(":memory:", clock=lambda: 100) as db:
 
 使用 `db.health_check()` 查看状态，`db.check_integrity()` 做深度检查。用 `db.backup("snapshot.db")` 和 `MemoryDB.restore("snapshot.db", "restored.db")` 备份与恢复。两者在发布到新路径前都会验证快照，需要文件系统支持硬链接。用 `db.rebuild_indexes()` 修复全文与空间索引。原始数据损坏时应从独立、已校验的备份恢复。[恢复指南](https://riemannchow.github.io/RiemannDB/zh/#recovery)
 
+恢复会生成新的发送端 ID。重新配对前请先[核对旧数据流](https://riemannchow.github.io/RiemannDB/zh/#sync)，避免重复投票。
+
 ## Jetson、Raspberry Pi 与 ROS 2
 
 提供 ROS 2 录制节点，接收 <code>CompressedImage</code>、<code>Odometry</code> 和 <code>Imu</code>，通过有界队列写入本地数据库。安装 SDK 后，可在目标存储目录执行自检。只有实际检测到匹配的 ARM64 板型，严格验收才会通过。

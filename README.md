@@ -118,6 +118,8 @@ Pass `source` and `event_id` to `remember()` to make retries idempotent. The sam
 
 Call `db.check_integrity()` for deep verification or `db.health_check()` for a summary. Use `db.backup("snapshot.db")` and `MemoryDB.restore("snapshot.db", "restored.db")` with **new paths** on a filesystem supporting hard links. Both operations verify the snapshot before publishing it. Run `db.rebuild_indexes()` to repair derived text and spatial indexes. Keep a separate verified backup for primary data loss. [Recovery guide](https://riemannchow.github.io/RiemannDB/#recovery)
 
+Restore starts a new sender ID. [Reconcile the previous feed](https://riemannchow.github.io/RiemannDB/#sync) before pairing it to avoid duplicate votes.
+
 ## Jetson, Raspberry Pi and ROS 2
 
 Use the ROS 2 recorder for compressed camera frames, odometry and IMU readings. A bounded queue separates sensor callbacks from local writes. After installing the SDK, test the target storage directory. Strict board acceptance requires an actual ARM64 device with a matching model.

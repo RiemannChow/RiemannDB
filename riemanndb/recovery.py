@@ -239,6 +239,7 @@ def snapshot(
     key: bytes | None = None,
     encrypt_plaintext: bool = False,
     include_legacy: bool = False,
+    new_replica: bool = False,
 ) -> Path:
     """Copy into a private sibling, validate it, then atomically publish a new name."""
     target = Path(destination).absolute()
@@ -262,6 +263,10 @@ def snapshot(
                 copy.execute("BEGIN IMMEDIATE")
                 schema.migrate(copy)
                 check(copy)
+                if new_replica:
+                    # A snapshot can reuse both local IDs and sequences already
+                    # acknowledged by a receiver. Never resume the old feed.
+                    copy.execute("UPDATE config SET replica=lower(hex(randomblob(16)))")
         if key is not None:
             with closing(security.connect(stage, key=key, read_only=True)) as verified:
                 schema.verify_format(verified)
