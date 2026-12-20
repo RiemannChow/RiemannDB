@@ -91,6 +91,16 @@ def boundary(db, after):
     return [after, low] if after < low else after
 
 
+def covered(db, peer, low):
+    return (
+        exists(db, "feed_baseline")
+        and db.execute(
+            "SELECT 1 FROM feed_baseline WHERE peer=? AND seq>=?", (peer, low)
+        ).fetchone()
+        is not None
+    )
+
+
 def accept(db, peer, progress, low):
     if progress >= low:
         return
@@ -99,12 +109,7 @@ def accept(db, peer, progress, low):
             peer TEXT PRIMARY KEY REFERENCES sync_progress(peer), seq INTEGER NOT NULL)
             WITHOUT ROWID""")
         db.execute("INSERT OR REPLACE INTO feed_baseline VALUES(?,?)", (peer, low))
-    elif (
-        not exists(db, "feed_baseline")
-        or not db.execute(
-            "SELECT 1 FROM feed_baseline WHERE peer=? AND seq>=?", (peer, low)
-        ).fetchone()
-    ):
+    elif not covered(db, peer, low):
         raise ValueError("cursor predates retained withdrawals, reseed a fresh receiver")
 
 

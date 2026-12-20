@@ -10,6 +10,7 @@ from .retention import CapacityError
 from .schema import VERSION as FORMAT_VERSION
 from .security import EncryptionError
 from .sync import SyncResult
+from .transfer import FrameStore
 
 __all__ = [
     "FORMAT_VERSION",
@@ -19,6 +20,7 @@ __all__ = [
     "EventConflictError",
     "EventGoneError",
     "Evidence",
+    "FrameStore",
     "IntegrityError",
     "Memory",
     "MemoryDB",
@@ -27,4 +29,4 @@ __all__ = [
     "ResourceLimits",
     "SyncResult",
 ]
-__version__ = "1.3.0"
+__version__ = "1.4.0"

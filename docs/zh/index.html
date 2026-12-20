@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.3.0</div>
+    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.4.0</div>
     <h1>让机器人<br>记住身边的世界<em>.</em></h1>
     <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
     <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
@@ -85,7 +85,7 @@ python3 -m unittest discover -v</code></pre>
       <pre><code># 开发机
 python -m pip wheel --no-deps . -w dist
 # 设备端，进入复制来的 wheel 所在目录
-python -m pip install --no-index riemanndb-1.3.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-1.4.0-py3-none-any.whl</code></pre>
       <h3>写入并找回第一条记忆</h3>
       <pre><code class="python">from riemanndb import MemoryDB
 
@@ -372,6 +372,8 @@ if find_spec("sqlcipher3"):
 <p>回收前为每个接收端调用 <code>sender.acknowledge(receiver.replica_id, 0)</code>，此后仅按已提交的 <code>receiver.sync_cursor(sender.replica_id)</code> 推进。定期调用 <code>govern_storage()</code>，可用空间低于 20% 时加倍处理过期去重记录和已确认的撤回标记，保留事实时间界限。<code>retire_receiver(id)</code> 永久移除下游设备。过旧副本需从空库重新同步。请先升级所有节点。给 <code>storage_forecast()</code> 传入上次采样可按实际页面增长估算剩余秒数，日志空间另留。</p>
 <h3 id="release-1-3">v1.3 传感器写入</h3>
 <p>录制器用 2–20 毫秒合并写入，在每个队列窗口内依次优先处理里程计、图像和 IMU。通过 ROS 2 参数 <code>submit_timeout_s</code> 设置等待上限，默认为零，满队列立即返回。<code>stats()</code> 报告各类丢弃量和批量大小。创建 Rust 索引后调用 <code>extend_vector_index(batch=128)</code> 分批追加向量，尚未追加的数据仍参与检索。持久化新版快照需要重建索引。</p>
+<h3 id="release-1-4">v1.4 可恢复传输</h3>
+<p>通过可信通道交换 <code>feed_state()</code>，拉取前用 <code>receiver.sync_plan(state)</code> 检查回退或换代。将 <code>sender.stream_chunks(...)</code> 通过 <code>append()</code> 存入本次传输专用的 <code>FrameStore</code>。按批次执行 <code>incoming.append(outgoing.frames(incoming.offset))</code>，从原始分块续传。完整后把 <code>incoming.frames()</code> 交给 <code>apply_chunks</code>。配置传输加密密钥才能加密保存分块，确认后清理暂存文件。缺少 blobopen 的驱动最终写入时可能缓存整个附件。</p>
 <h3 id="sync">多设备离线同步</h3>
 <p>用 publish() 显式选定要共享的当前本地记录。先选证据，再选依赖它的结论。接收端用 sync_cursor() 续传，重复的包不会重复写入。传输由应用负责。同步包经过认证，但内容是明文，请使用受保护的通道或加密介质。</p>
 <pre><code class="python">from secrets import token_bytes

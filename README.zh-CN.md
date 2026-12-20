@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.3.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.4.0-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -46,6 +46,10 @@ with MemoryDB("robot.db") as db:
 ## v1.3 传感器写入
 
 录制器用 2–20 毫秒合并写入，在每个队列窗口内依次优先处理里程计、图像和 IMU。通过 ROS 2 参数 `submit_timeout_s` 设置等待上限，默认为零，满队列立即返回。`stats()` 报告各类丢弃量和批量大小。创建 Rust 索引后调用 `extend_vector_index(batch=128)` 分批追加向量，尚未追加的数据仍参与检索。持久化新版快照需要重建索引。
+
+## v1.4 可恢复传输
+
+通过可信通道交换 `feed_state()`，拉取前用 `receiver.sync_plan(state)` 检查回退或换代。将 `sender.stream_chunks(...)` 通过 `append()` 存入本次传输专用的 `FrameStore`。按批次执行 `incoming.append(outgoing.frames(incoming.offset))`，从原始分块续传。完整后把 `incoming.frames()` 交给 `apply_chunks`。配置传输加密密钥才能加密保存分块，确认后清理暂存文件。缺少 blobopen 的驱动最终写入时可能缓存整个附件。
 
 ## 1.1 生产验证
 
