@@ -82,6 +82,42 @@ def _expired_claim(db, key):
     return [{"supersedes": previous[0]}, None, -sys.float_info.max]
 
 
+def _withdrawal(db, key):
+    # Older format-7 files opened read-only may predate fact markers.
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='fact_versions'"
+    ).fetchone():
+        return None
+    row = db.execute(
+        """SELECT digest,observed FROM fact_versions v WHERE id=?
+        AND NOT EXISTS (SELECT 1 FROM memories WHERE id=v.id)""",
+        (key,),
+    ).fetchone()
+    if row:
+        return {"withdraw_fact": [row[0].hex(), row[1]]}
+    return None
+
+
+def _apply_withdrawal(db, marker):
+    if set(marker) != {"withdraw_fact"}:
+        raise ValueError("invalid withdrawal")
+    encoded, ts = marker["withdraw_fact"]
+    if not isinstance(encoded, str) or not re.fullmatch("[0-9a-f]{64}", encoded):
+        raise ValueError("invalid fact marker")
+    digest = bytes.fromhex(encoded)
+    observed = finite(ts, "observation time")
+    db.execute(
+        """INSERT INTO fact_withdrawals VALUES(?,?)
+        ON CONFLICT(digest) DO UPDATE SET observed=max(observed,excluded.observed)""",
+        (digest, observed),
+    )
+    db.execute(
+        """UPDATE memories SET active=0 WHERE active=1 AND id IN
+        (SELECT id FROM fact_versions WHERE digest=? AND observed<=?)""",
+        (digest, observed),
+    )
+
+
 def _describe(db, key, now, *, binary=None):
     try:
         chain = intelligence.trace(db, key, now)
@@ -136,7 +172,7 @@ def export(db, replica, now, after, limit, secret, max_bytes):
         "SELECT seq,local_id,removed FROM outbox WHERE seq>? ORDER BY seq LIMIT ?",
         (after, limit),
     ):
-        value = None if removed else _describe(db, key, now)
+        value = _withdrawal(db, key) if removed else _describe(db, key, now)
         item = json.dumps(
             [seq, key, value], ensure_ascii=False, allow_nan=False, separators=(",", ":")
         ).encode()
@@ -266,7 +302,7 @@ def apply_entries(owner, db, peer, after, entries, *, binary=None):
     # Apply in sequence order. Moving a withdrawal ahead of a replacement can
     # create a tombstone that wrongly blocks an equal-time higher-confidence row.
     for _, key, value in entries:
-        if value is None:
+        if value is None or isinstance(value, dict):
             roots = [
                 row[0]
                 for row in db.execute(
@@ -276,6 +312,8 @@ def apply_entries(owner, db, peer, after, entries, *, binary=None):
                 )
             ]
             removed += security.erase(db, roots)
+            if value is not None:
+                _apply_withdrawal(db, value)
             continue
         local = _insert(owner, db, peer, key, value, now, binary)
         if local is None:

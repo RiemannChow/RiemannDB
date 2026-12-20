@@ -63,6 +63,8 @@ def breakdown(db):
         elif table in (
             "origins",
             "outbox",
+            "fact_versions",
+            "fact_withdrawals",
             "sync_progress",
             "withdrawal_links",
             "tombstones",

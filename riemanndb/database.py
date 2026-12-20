@@ -702,6 +702,11 @@ class MemoryDB:
             ),
         )
         key = cursor.lastrowid
+        if fact is not None:
+            db.execute(
+                "INSERT INTO fact_versions VALUES(?,?,?)",
+                (key, events.digest(("fact", fact)), observed),
+            )
         if origin:
             db.execute("INSERT INTO origins VALUES(?,?,?)", (key, *origin))
         db.execute("INSERT INTO words(rowid,body) VALUES(?,?)", (key, codec.tokens(text)))
