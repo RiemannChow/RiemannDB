@@ -9,7 +9,9 @@ from riemanndb import __version__
 from riemanndb.endurance import DURATIONS
 
 
-def verify(path, board, duration):
+def verify(path, board, duration, *, require_wear=False):
+    wear = None
+    delta = 0
     target = DURATIONS[duration]
     last_time = last_rows = 0
     complete = None
@@ -26,6 +28,16 @@ def verify(path, board, duration):
                 or row["arch"] not in ("arm64", "aarch64")
             ):
                 raise ValueError("wrong device, duration, version or trailing data")
+            if require_wear:
+                observed = row["wear_delta"]
+                expected = row["wear_start"], row["max_wear_delta"]
+                if (
+                    any(type(n) is not int or n < 0 for n in (*expected, observed))
+                    or (wear is not None and wear != expected)
+                    or not delta <= observed <= expected[1]
+                ):
+                    raise ValueError("missing, regressing or excessive wear data")
+                wear, delta = expected, observed
             elapsed = row["elapsed_s"]
             if (
                 not math.isfinite(elapsed)
@@ -54,13 +66,16 @@ def verify(path, board, duration):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
+    parser.add_argument("--require-wear", action="store_true")
     args = parser.parse_args()
     results = {}
     for board in ("jetson", "raspberry-pi"):
         for duration in DURATIONS:
             name = f"{board}-{duration}.jsonl"
             try:
-                rows = verify(args.directory / name, board, duration)
+                rows = verify(
+                    args.directory / name, board, duration, require_wear=args.require_wear
+                )
             except (ValueError, KeyError, TypeError, OSError) as exc:
                 results[name] = {"ok": False, "error": type(exc).__name__}
             else:

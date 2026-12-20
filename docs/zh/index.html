@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.5.0</div>
+    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v1.6.0</div>
     <h1>让机器人<br>记住身边的世界<em>.</em></h1>
     <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
     <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
@@ -85,7 +85,7 @@ python3 -m unittest discover -v</code></pre>
       <pre><code># 开发机
 python -m pip wheel --no-deps . -w dist
 # 设备端，进入复制来的 wheel 所在目录
-python -m pip install --no-index riemanndb-1.5.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-1.6.0-py3-none-any.whl</code></pre>
       <h3>写入并找回第一条记忆</h3>
       <pre><code class="python">from riemanndb import MemoryDB
 
@@ -376,6 +376,8 @@ if find_spec("sqlcipher3"):
 <p>通过可信通道交换 <code>feed_state()</code>，拉取前用 <code>receiver.sync_plan(state)</code> 检查回退或换代。将 <code>sender.stream_chunks(...)</code> 通过 <code>append()</code> 存入本次传输专用的 <code>FrameStore</code>。按批次执行 <code>incoming.append(outgoing.frames(incoming.offset))</code>，从原始分块续传。完整后把 <code>incoming.frames()</code> 交给 <code>apply_chunks</code>。配置传输加密密钥才能加密保存分块，确认后清理暂存文件。缺少 blobopen 的驱动最终写入时可能缓存整个附件。</p>
 <h3 id="release-1-5">v1.5 生产运维</h3>
 <p>通过进程管理器运行单个 <code>riemanndb-admin protect robot.db vault --cycles 0 --interval 86400 --keep 7</code>，每天备份并演练恢复，成功后才轮换。<code>diagnose robot.db --min-free-bytes 104857600</code> 输出 JSON 告警，告警退出码为 3。用 <code>drill backup.db scratch</code> 在已有目录演练。所有写入端停机后用 <code>rollout robot.db slot</code> 创建新目录和校验后的副本。只读验证 <code>slot/current.db</code>。首次写入前可执行 <code>rollback slot</code> 切回旧库并启用旧程序，出现新写入需先对账。请使用支持符号链接的私有目录。</p>
+<h3 id="release-1-6">v1.6 板端验收</h3>
+<p>Jetson 和树莓派各运行 <code>riemanndb-endurance</code>，使用 <code>--require-board --duration 7d</code>，通过 <code>--wear-counter</code> 和 <code>--max-wear-delta</code> 指定厂商工具输出的单调整数文件与增量上限。另跑 24h 和 72h。<code>--production-retention</code> 启用设备真实保留策略。独立测试板执行 <code>riemanndb-durability write trial.db --board jetson</code>，将最后一条完整 JSON 回执保存在板外。实验室完成断电试验后用 <code>riemanndb-durability verify trial.db --board jetson --receipt last.json</code> 逐条核对。启动 ID 变化只能证明重启，另需电源控制器的独立记录。</p>
 <h3 id="sync">多设备离线同步</h3>
 <p>用 publish() 显式选定要共享的当前本地记录。先选证据，再选依赖它的结论。接收端用 sync_cursor() 续传，重复的包不会重复写入。传输由应用负责。同步包经过认证，但内容是明文，请使用受保护的通道或加密介质。</p>
 <pre><code class="python">from secrets import token_bytes

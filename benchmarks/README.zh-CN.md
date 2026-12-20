@@ -82,3 +82,9 @@ done
 ```
 
 将六份日志收集到同一目录，运行 `python -m benchmarks.board_reports results`。检查器核对 SDK 版本、板型、目标时长、行数增长、心跳间隔和最终结果，日志由测试人员提供。CI 运行短测，并模拟存在回滚日志时数据页写到一半的恢复过程。真实传感器输入和物理断电仍需专门的硬件试验。
+
+### 实机验收材料
+
+每版使用新的报告目录，各板型和时长分别生成日志。使用设备厂商提供的单调磨损指标，保留原始单位。厂商采集器至少每个检查周期原子更新一次整数文件，按介质和负载制定上限。各轮添加 `--wear-counter /path/to/counter --max-wear-delta N`，再用 `python -m benchmarks.board_reports reports --require-wear` 校验全部六份日志。缺采、回退或超限都不能通过。主机写入量和文件大小无法直接证明物理磨损。
+
+在隔离测试板上使用新的临时数据库。由另一台主机保存 `riemanndb-durability write trial.db --board raspberry-pi` 输出的 JSON 行。实验室完成断电测试后，把最后一条完整回执单独保存到 last.json，在同一块板上执行 `riemanndb-durability verify trial.db --board raspberry-pi --receipt last.json`。归档电源控制器日志、回执和校验结果。启动 ID 变化无法证明重启原因。

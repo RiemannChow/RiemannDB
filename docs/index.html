@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v1.5.0</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v1.6.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-1.5.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-1.6.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -377,6 +377,8 @@ if find_spec("sqlcipher3"):
 <p>Exchange <code>feed_state()</code> over a trusted channel. Check <code>receiver.sync_plan(state)</code> for rollback or a changed generation before pulling. For large transfers, drain <code>sender.stream_chunks(...)</code> into a dedicated <code>FrameStore</code> with <code>append()</code>. Resume the same transfer using <code>incoming.append(outgoing.frames(incoming.offset))</code> in bounded ranges. Pass <code>incoming.frames()</code> to <code>apply_chunks</code>. Reuse the original frames. Set a transfer encryption key to keep persisted frames encrypted and remove spools after confirmation. Drivers without blobopen may buffer a payload during the final write.</p>
 <h3 id="release-1-5">v1.5 Operations</h3>
 <p>Run one <code>riemanndb-admin protect robot.db vault --cycles 0 --interval 86400 --keep 7</code> worker under supervision. It restores and verifies each backup before rotation. Check <code>diagnose robot.db --min-free-bytes 104857600</code> for JSON alerts and exit 3. Run <code>drill backup.db scratch</code> in an existing directory. With all writers stopped, <code>rollout robot.db slot</code> creates a new directory and verified copy. Test through <code>slot/current.db</code> read-only. Before writes, <code>rollback slot</code> switches the link back for the previous binary. Divergence requires reconciliation. Use a private directory with symlink support.</p>
+<h3 id="release-1-6">v1.6 Board acceptance</h3>
+<p>For Jetson and Raspberry Pi run <code>riemanndb-endurance</code> with <code>--require-board --duration 7d</code> and a vendor-supplied monotonic integer file via <code>--wear-counter</code> and <code>--max-wear-delta</code>. Repeat for 24h and 72h. <code>--production-retention</code> uses the real profile instead of short test windows. On a dedicated lab device run <code>riemanndb-durability write trial.db --board jetson</code>. Save the last complete JSON receipt off-board. After a separate lab power test run <code>riemanndb-durability verify trial.db --board jetson --receipt last.json</code>. A changed boot ID confirms a restart only. Preserve independent power-controller evidence.</p>
 <h3 id="sync">Offline device sync</h3>
 <p>Choose current local observations with publish(). Publish evidence before the claims that use it. Resume from sync_cursor() on the receiver. Replaying a packet has no effect. Your application transports the authenticated plaintext packets over a protected channel or encrypted media.</p>
 <pre><code class="python">from secrets import token_bytes

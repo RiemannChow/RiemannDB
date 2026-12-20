@@ -82,3 +82,9 @@ done
 ```
 
 Collect the six logs in a single directory and run `python -m benchmarks.board_reports results`. It checks the SDK version, device match, target duration, increasing row counts, heartbeat gaps and final verdict. Reports are operator-supplied evidence. CI runs a short workload and simulates a torn page with a recoverable rollback journal. Target sensor input and physical power loss need separate hardware trials.
+
+### Device evidence
+
+Run one endurance log per board and duration with a fresh directory for each release. Use the vendor's monotonic wear indicator in its own units. Have the vendor collector refresh a single integer file atomically at least once per checkpoint. Set the limit for that medium and workload. Add `--wear-counter /path/to/counter --max-wear-delta N` to each run and verify all six logs with `python -m benchmarks.board_reports reports --require-wear`. A missing, decreasing or excessive sample fails the gate. Host writes and file size do not measure physical wear.
+
+For an independent restart check, use a new disposable database on an isolated board. Record the JSON lines from `riemanndb-durability write trial.db --board raspberry-pi` on a separate host. After the lab's power test, copy only the last complete receipt to last.json. Run `riemanndb-durability verify trial.db --board raspberry-pi --receipt last.json` on the same board. Keep the controller log and the receipt alongside the result. A changed boot ID cannot establish the cause of a restart.

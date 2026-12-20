@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.5.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.6.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -54,6 +54,10 @@ Exchange `feed_state()` over a trusted channel. Check `receiver.sync_plan(state)
 ## v1.5 Operations
 
 Run one `riemanndb-admin protect robot.db vault --cycles 0 --interval 86400 --keep 7` worker under supervision. It restores and verifies each backup before rotation. Check `diagnose robot.db --min-free-bytes 104857600` for JSON alerts and exit 3. Run `drill backup.db scratch` in an existing directory. With all writers stopped, `rollout robot.db slot` creates a new directory and verified copy. Test through `slot/current.db` read-only. Before writes, `rollback slot` switches the link back for the previous binary. Divergence requires reconciliation. Use a private directory with symlink support.
+
+## v1.6 Board acceptance
+
+For Jetson and Raspberry Pi run `riemanndb-endurance` with `--require-board --duration 7d` and a vendor-supplied monotonic integer file via `--wear-counter` and `--max-wear-delta`. Repeat for 24h and 72h. `--production-retention` uses the real profile instead of short test windows. On a dedicated lab device run `riemanndb-durability write trial.db --board jetson`. Save the last complete JSON receipt off-board. After a separate lab power test run `riemanndb-durability verify trial.db --board jetson --receipt last.json`. A changed boot ID confirms a restart only. Preserve independent power-controller evidence.
 
 ## Production checks in 1.1
 
