@@ -51,6 +51,21 @@ class Recall:
         return sum(c.votes for c in self.candidates[1:])
 
 
+# Apply the same eligibility rules as resolve() before ranking or limiting
+# search results. A broken link invalidates the whole claim. Ordinary memories
+# do not need the recursive walk, even in a mixed search.
+CURRENT = """(active=1 AND (modality!='claim' OR NOT EXISTS (
+    WITH RECURSIVE chain(id) AS (
+        SELECT id FROM claims WHERE id=memories.id
+        UNION SELECT e.parent FROM evidence e JOIN chain a ON e.child=a.id
+    )
+    SELECT 1 FROM chain a LEFT JOIN memories m ON m.id=a.id
+    LEFT JOIN claims c ON c.id=a.id LEFT JOIN claim_heads h ON h.head=a.id
+    WHERE m.id IS NULL OR m.active=0 OR m.observed>? OR m.expires<=?
+       OR c.valid_until<=? OR (c.id IS NOT NULL AND h.head IS NULL)
+)))"""
+
+
 def trace(db: sqlite3.Connection, key: int, now: float) -> tuple[Evidence, ...]:
     """Return a DAG in dependency order. A missing or expired link fails closed."""
     rows = db.execute(

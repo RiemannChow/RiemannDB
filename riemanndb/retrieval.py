@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from types import ModuleType
 from typing import Any
 
-from . import codec
+from . import codec, intelligence
 from .model import Point, Policy
 from .retention import CapacityError
 
@@ -147,6 +147,7 @@ def top_k(
     db: sqlite3.Connection,
     *,
     where: str,
+    history: bool,
     args: list,
     near: Point | None,
     radius: float | None,
@@ -204,8 +205,12 @@ def top_k(
     for start in range(0, len(best), 256):
         chunk = best[start : start + 256]
         marks = ",".join("?" for _ in chunk)
+        # Default search already checked the entire chain in this snapshot.
+        current = intelligence.CURRENT if history else "1"
+        params = [now, now, now] if history else []
         rows = db.execute(
-            f"SELECT * FROM memories WHERE id IN ({marks})", [entry[2] for entry in chunk]
+            f"SELECT *,{current} AS is_current FROM memories WHERE id IN ({marks})",
+            [*params, *(entry[2] for entry in chunk)],
         )
         by_id = {r["id"]: r for r in rows}
         result.extend((by_id[key], similarity) for _, _, key, similarity in chunk)

@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.1.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.1.1-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -40,6 +40,8 @@ with MemoryDB("robot.db") as db:
 示例使用模拟时间和向量。实际部署时，传入 Unix 秒、同一地图坐标系下的位置，以及本地编码器输出的向量。按模型与版本区分 `space`。RiemannDB 不生成描述或向量，也不会上传数据。
 
 ## 1.1 生产验证
+
+请先将接收端升级到 1.1.1，再升级发送端，以支持新的事实撤回标记。导出同步数据时会校验已保存的元数据和向量摘要。恢复快照后，重新配对前请[核对旧发送端](https://riemannchow.github.io/RiemannDB/zh/#sync)。
 
 使用 `db.set_storage_budget(512 << 20, reserve_bytes=16 << 20)` 给所有 1.1 写入端设置共享的主文件上限。使用 `riemanndb-admin storage robot.db` 查看页面占用。深度校验覆盖元数据、向量归一化、内容摘要和同步结构。
 
@@ -63,7 +65,7 @@ riemanndb-admin check candidate.db
 riemanndb-acceptance --directory . --cycles 100
 ```
 
-## v1.1.0 的六项能力
+## v1.1.1 的六项能力
 
 | 能力 | 行为 |
 | --- | --- |
