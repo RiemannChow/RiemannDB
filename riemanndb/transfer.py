@@ -58,7 +58,9 @@ def export(db, replica, now, after, secret, key, size, limit):
         return None
     sequence, local, removed = row
     media = []
-    value = None if removed else sync._describe(db, local, now, binary=media)
+    value = (
+        sync._withdrawal(db, local) if removed else sync._describe(db, local, now, binary=media)
+    )
     manifest = json.dumps(
         [replica, after, [[sequence, local, value]]],
         ensure_ascii=False,
@@ -115,6 +117,6 @@ def receive(chunks, peer, secret, key, limit):
         raise ValueError("expected a single change")
     payload = stream.read()
     value = entries[0][2]
-    if payload and (value is None or "supersedes" in value[0]):
+    if payload and (value is None or isinstance(value, dict) or "supersedes" in value[0]):
         raise ValueError("unexpected attachment")
     return after, entries, payload

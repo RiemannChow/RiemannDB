@@ -229,6 +229,33 @@ UPGRADE_V4 = [
 
 def install_tracking(db: sqlite3.Connection) -> None:
     """Add content checks and withdrawal tracking to writable format 7 files."""
+    from . import events
+
+    # Track only an opaque identity and time for deleted, shared fact heads.
+    # Indexing live rows lets an offline withdrawal invalidate a competing
+    # publisher's older observation without scanning the entire database.
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='fact_versions'"
+    ).fetchone():
+        db.execute("""CREATE TABLE fact_versions (
+            id INTEGER PRIMARY KEY, digest BLOB NOT NULL, observed REAL NOT NULL)""")
+        db.execute("CREATE INDEX fact_digest ON fact_versions(digest,observed)")
+        db.executemany(
+            "INSERT INTO fact_versions VALUES(?,?,?)",
+            (
+                (key, events.digest(("fact", fact)), observed)
+                for key, fact, observed in db.execute(
+                    "SELECT id,fact,observed FROM memories WHERE fact IS NOT NULL"
+                )
+            ),
+        )
+    db.execute("""CREATE TABLE IF NOT EXISTS fact_withdrawals (
+        digest BLOB PRIMARY KEY, observed REAL NOT NULL) WITHOUT ROWID""")
+    db.execute("""CREATE TRIGGER IF NOT EXISTS forget_fact_version BEFORE DELETE ON memories
+        WHEN old.fact IS NOT NULL AND (old.active=0 OR NOT EXISTS (
+            SELECT 1 FROM outbox WHERE local_id=old.id AND removed=0)) BEGIN
+        DELETE FROM fact_versions WHERE id=old.id;
+    END""")
     # Preserve a peer's ability to withdraw derivatives, even after local TTL,
     # explicit forgetting or eviction breaks one or more evidence edges. Move
     # just the opaque references to surviving children, never the original data.

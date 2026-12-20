@@ -250,6 +250,49 @@ class SyncTests(unittest.TestCase):
         self.assertEqual(self.b.stats()["records"], 0)
         self.assertEqual(self.b.sync_cursor(self.sender), 0)
 
+    def test_independent_fact_withdrawal_before_or_after_catchup(self):
+        old = self.open("old")
+        old.publish([old.remember("desk", fact="cup.place", observed_at=10)])
+        latest = self.a.remember("shelf", fact="cup.place", observed_at=20)
+        self.a.publish([latest])
+        first = self.packet()
+        self.a.purge(latest)
+        for text in (b"shelf", b"cup.place"):
+            self.assertNotIn(text, self.packet())
+        for mode in ("batch", "chunk"):
+            for timing in ("online", "offline", "new"):
+                name = mode + timing
+                dest = self.open(name)
+
+                def receive(source, dest, mode=mode):
+                    peer = source.replica_id
+                    export = source.export_changes if mode == "batch" else source.export_chunks
+                    apply = dest.apply_changes if mode == "batch" else dest.apply_chunks
+                    data = export(after=dest.sync_cursor(peer), secret=self.secret)
+                    if mode == "chunk":
+                        data = list(data)
+                    result = apply(data, peer=peer, secret=self.secret)
+                    self.assertEqual(
+                        apply(data, peer=peer, secret=self.secret), SyncResult(result.cursor)
+                    )
+
+                if timing != "new":
+                    receive(old, dest)
+                if timing == "online":
+                    dest.apply_changes(first, peer=self.sender, secret=self.secret)
+                receive(self.a, dest)
+                dest.close()
+                dest = self.open(name)
+                if timing == "new":
+                    receive(old, dest)
+                self.assertEqual(dest.sync_cursor(self.sender), 2)
+                self.assertFalse(dest.search(fact="cup.place", reinforce=False))
+                dest.remember("same", fact="cup.place", observed_at=20)
+                self.assertFalse(dest.search(fact="cup.place", reinforce=False))
+                dest.remember("newer", fact="cup.place", observed_at=21)
+                self.assertEqual(dest.search(fact="cup.place")[0].text, "newer")
+                self.assertTrue(dest.check_integrity())
+
     def test_offline_ties_converge_in_both_directions(self):
         for store, text in [(self.a, "alpha"), (self.b, "beta")]:
             store.publish([store.remember(text, fact="where", confidence=0.7)])

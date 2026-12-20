@@ -50,6 +50,11 @@ def choose_head(
     db: sqlite3.Connection, fact: str, observed: float, confidence: float, origin=None
 ) -> bool:
     """After removal, only a strictly later observation can re-establish a fact."""
+    if db.execute(
+        "SELECT 1 FROM fact_withdrawals WHERE digest=? AND observed>=?",
+        (digest(("fact", fact)), observed),
+    ).fetchone():
+        return False
     removed = redaction(db, ("fact", fact))
     if removed is not None:
         db.execute("INSERT INTO tombstones VALUES(?,?)", (fact, removed))
