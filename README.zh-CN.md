@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.6.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-2.0.0-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -38,6 +38,14 @@ with MemoryDB("robot.db") as db:
 ```
 
 示例使用模拟时间和向量。实际部署时，传入 Unix 秒、同一地图坐标系下的位置，以及本地编码器输出的向量。按模型与版本区分 `space`。RiemannDB 不生成描述或向量，也不会上传数据。
+
+## v2.0 情景与语义记忆
+
+写入时指定 `episode`，在元数据中提供应用生成的 `subject`、`property`、`value` 标签。`replay_episode()` 按观测时间回放，`associated()` 关联同一情景中时间相近的其他模态。新标签到达后再次调用 `consolidate()`。默认至少两个来源，每个来源的最新判断必须一致，冲突时撤回旧归纳。用 `recall()` 查询结论，`trace()` 追溯证据。`manage_episode()` 支持 pin、release、archive、purge，清除会连带删除其他情景中的依赖判断。
+
+[运行找钥匙示例](examples/episode.py) · [查看归纳和撤回流程](https://riemannchow.github.io/RiemannDB/zh/#release-2-0)
+
+2.0 沿用文件格式 7 和 v1 的公开调用方式。请先升级接收端，再开启撤回记录回收。实机验收需要单独的设备报告。
 
 ## v1.2 容量治理
 
@@ -77,7 +85,7 @@ Jetson 和树莓派各运行 `riemanndb-endurance`，使用 `--require-board --d
 
 首次以可写方式打开格式 7 的文件时，数据库会补充撤回追踪表。ROS 2 录制器只关联已提交的位姿。新位姿被拒绝且没有可用的历史位姿时，图像和惯性数据保留空坐标。深度校验、备份、恢复和升级都会拒绝范数为零或非有限的向量，包括全零量化向量。
 
-1.x 保留公开 Python API 的调用方式、参数默认值和返回对象字段。升级前停止写入，将旧库升级为经过校验的新副本，再用应用查询验证。保留原文件供切换前回退。切换后产生的新写入不会自动回传。 [升级指南](https://riemannchow.github.io/RiemannDB/zh/#acceptance)
+2.0 保留 v1 公开 Python API 的调用方式、参数默认值和返回对象字段。升级前停止写入，将旧库升级为经过校验的新副本，再用应用查询验证。保留原文件供切换前回退。切换后产生的新写入不会自动回传。 [升级指南](https://riemannchow.github.io/RiemannDB/zh/#acceptance)
 
 ```bash
 riemanndb-admin upgrade robot.db candidate.db
@@ -85,7 +93,7 @@ riemanndb-admin check candidate.db
 riemanndb-acceptance --directory . --cycles 100
 ```
 
-## v1.1.1 的六项能力
+## v2.0 的六项基础能力
 
 | 能力 | 行为 |
 | --- | --- |

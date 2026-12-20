@@ -224,3 +224,16 @@ dialog button{padding:1px 7px;border:1px solid var(--line);border-radius:4px;fon
 #reportStatus[data-ok=yes]{color:#226346}
 #reportStatus[data-ok=no]{color:var(--hot)}
 @media(max-width:620px){.report{padding:16px}.readings{grid-template-columns:1fr}.readings div{display:flex;align-items:baseline;justify-content:space-between;gap:10px}.readings output{text-align:right}}
+
+.episode-vote{padding:clamp(17px,3vw,28px);margin:24px 0;border:1px solid var(--line);border-radius:12px;background:#f1f3eb}
+.episode-vote strong{font-size:19px;letter-spacing:-.02em}
+.episode-vote p{margin:4px 0 18px;color:var(--muted);font-size:14px}
+.episode-source{font:13px/1.7 var(--mono);display:flex;gap:10px;align-items:center}
+.episode-source i{width:9px;height:9px;background:var(--accent);border-radius:50%;box-shadow:0 0 0 4px #fa551814}
+.episode-options{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}
+.episode-options button{border:1px solid #c8cdbf;background:var(--bg);border-radius:22px;padding:7px 15px;font-size:14px}
+.episode-options button[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.episode-options button:hover{border-color:var(--hot)}
+#episode-answer{display:block;padding-top:16px;border-top:1px solid #cdd3c7;font-weight:600;color:#245635}
+#episode-answer[data-unknown=true]{color:var(--hot)}
+@media(max-width:540px){.episode-options button{width:100%;text-align:left}.episode-source{font-size:12px}}

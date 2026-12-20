@@ -27,10 +27,10 @@ class DocsTests(unittest.TestCase):
         for lang, index, readme, expected in EDITIONS:
             page = index.read_text(encoding="utf-8")
             samples = re.findall(r'<code class="python">(.*?)</code>', page, re.DOTALL)
-            self.assertEqual(len(samples), 12)
+            self.assertEqual(len(samples), 13)
             markdown = readme.read_text(encoding="utf-8")
             samples.extend(re.findall(r"```python\n(.*?)```", markdown, re.DOTALL))
-            self.assertEqual(len(samples), 14)
+            self.assertEqual(len(samples), 15)
             for source in samples:
                 if "encryption_key=" in source and not find_spec("cryptography"):
                     continue

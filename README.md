@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.6.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-2.0.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -38,6 +38,14 @@ with MemoryDB("robot.db") as db:
 ```
 
 Replace the example times with Unix seconds and supply coordinates in a shared frame. Your application generates captions and embeddings. Use a separate `space` for each model and version.
+
+## v2.0 Episodic and semantic memory
+
+Attach an `episode` and application labels `subject`, `property`, `value` in metadata. Use `replay_episode()` for event-time history and `associated()` for nearby observations from other modalities. Rerun `consolidate()` after new labels arrive. The latest vote per source must agree, with two sources by default. Disagreement withdraws the previous summary. Use `recall()` for the supported answer and `trace()` for provenance. `manage_episode()` accepts pin, release, archive or purge. Purge cascades across episode boundaries through evidence.
+
+[Run the keys example](examples/episode.py) · [Explore consolidation and withdrawal](https://riemannchow.github.io/RiemannDB/#release-2-0)
+
+2.0 keeps file format 7 and the public v1 signatures. Upgrade receivers before enabling withdrawal collection. Board qualification requires independent device reports.
 
 ## v1.2 Storage governance
 
@@ -77,7 +85,7 @@ Upgrade both peers to 1.0.1. Changes apply in publication order, including equal
 
 The first writable open adds withdrawal tracking to format 7. The ROS 2 recorder only attaches committed poses. If a pose is rejected and no valid earlier pose exists, the frame remains unlocated. Deep checks, backup, restore and upgrade reject zero-length or non-finite embedding norms, including all-zero quantized vectors.
 
-The 1.x Python API preserves public calling conventions, defaults and result fields. Stop writers, upgrade to a verified copy and check application queries before switching paths. Keep the original for rollback before cutover. Later writes do not flow back to the old file. [Upgrade guide](https://riemannchow.github.io/RiemannDB/#acceptance)
+Version 2.0 preserves the v1 Python calling conventions, defaults and result fields. Stop writers, upgrade to a verified copy and check application queries before switching paths. Keep the original for rollback before cutover. Later writes do not flow back to the old file. [Upgrade guide](https://riemannchow.github.io/RiemannDB/#acceptance)
 
 ```bash
 riemanndb-admin upgrade robot.db candidate.db
@@ -87,7 +95,7 @@ riemanndb-acceptance --directory . --cycles 100
 
 ## How it works
 
-| Capability | Behavior in v1.1.1 |
+| Capability | Core behavior in v2.0 |
 | --- | --- |
 | Multimodal retrieval | Each description can carry a binary payload, JSON metadata and a vector. Link observations with `episode`. FTS5 matches phrases, including Chinese characters. Cosine search stays within one embedding space. |
 | Retention | Importance, confidence, hit count and elapsed time determine strength. Search reinforces hits by default. Set `reinforce=False` for inspection. Expired records disappear from queries before cleanup. |

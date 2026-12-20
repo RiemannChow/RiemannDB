@@ -54,7 +54,7 @@ class ContractTests(unittest.TestCase):
         for name, signature in expected.items():
             with self.subTest(member=name):
                 self.assertEqual(actual[name], signature)
-        self.assertEqual(riemanndb.__version__.split(".")[0], "1")
+        self.assertEqual(riemanndb.__version__.split(".")[0], "2")
 
     def setUp(self):
         work = tempfile.TemporaryDirectory()

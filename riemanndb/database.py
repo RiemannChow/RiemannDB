@@ -14,6 +14,7 @@ from typing import Any
 
 from . import (
     codec,
+    episodes,
     events,
     governance,
     intelligence,
@@ -542,6 +543,78 @@ class MemoryDB:
             self._db.execute("INSERT INTO spaces VALUES (?,?)", (space, length))
         elif row and row[0] != length:
             raise ValueError(f"{space!r} expects {row[0]} dimensions, got {length}")
+
+    @telemetry.measured
+    def replay_episode(
+        self, episode: str, *, after: tuple[float, int] | None = None, limit: int = 100
+    ) -> list[Memory]:
+        """Chronological retained history. Page by the last (observed_at, id) pair."""
+        sync._integer(limit, 1, 4096)
+        with self._transaction(write=False) as db:
+            return episodes.replay(
+                self,
+                db,
+                _name(episode, "episode"),
+                finite(self._clock(), "clock"),
+                after,
+                limit,
+            )
+
+    @telemetry.measured
+    def associated(self, key: int, *, window_s: float = 1, limit: int = 10) -> list[Memory]:
+        """Nearest valid records of other modalities within the same episode."""
+        sync._integer(key)
+        sync._integer(limit, 1, 4096)
+        window = finite(window_s, "window_s")
+        if window < 0:
+            raise ValueError("negative time window")
+        with self._transaction(write=False) as db:
+            return episodes.associate(
+                self, db, key, finite(self._clock(), "clock"), window, limit
+            )
+
+    @telemetry.measured
+    def consolidate(
+        self,
+        episode: str,
+        subject: str,
+        property: str,
+        *,
+        min_sources: int = 2,
+        valid_for_s: float | None = None,
+    ) -> int | None:
+        """Record a consensus claim from each source's latest labeled observation."""
+        sync._integer(min_sources, 1, 512)
+        if valid_for_s is not None:
+            valid_for_s = finite(valid_for_s, "valid_for_s")
+            if valid_for_s <= 0:
+                raise ValueError("valid_for_s must be positive")
+        with self._transaction(admit=True) as db:
+            return episodes.consolidate(
+                self,
+                db,
+                _name(episode, "episode"),
+                _name(subject, "subject"),
+                _name(property, "property"),
+                self._before_write(db),
+                min_sources,
+                valid_for_s,
+            )
+
+    @telemetry.measured
+    def manage_episode(self, episode: str, action: str) -> int:
+        """Pin, release or archive local records. Purge cascades to dependent claims."""
+        with self._transaction() as db:
+            count = episodes.manage(
+                db,
+                self.policy,
+                _name(episode, "episode"),
+                action,
+                finite(self._clock(), "clock"),
+            )
+        if count and action == "purge":
+            self._indexes.clear()
+        return count
 
     def set_source_trust(self, source: str, trust: float) -> None:
         """Persist a source weight. A change applies to existing evidence on next read."""

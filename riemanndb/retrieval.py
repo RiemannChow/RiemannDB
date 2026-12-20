@@ -41,10 +41,11 @@ def select_backend(name: str) -> ModuleType | None:
             "1.4.",
             "1.5.",
             "1.6.",
+            "2.0.",
         )
     ):
         if name == "rust":
-            raise RuntimeError("install riemanndb-native 1.6.x from ./native for Rust search")
+            raise RuntimeError("install riemanndb-native 2.0.x from ./native for Rust search")
         return None
     return _native
 
