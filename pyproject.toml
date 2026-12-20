@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "riemanndb"
-version = "1.6.0"
+version = "2.0.0"
 description = "Local multimodal memory for embodied agents, built on SQLite"
 readme = "README.md"
 requires-python = ">=3.10"

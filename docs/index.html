@@ -38,7 +38,7 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .6A11.6 11.6 0 0 0 8.33 23.2c.58.1.8-.25.8-.56v-2.2c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.09-.71.09-.71 1.17.08 1.78 1.2 1.78 1.2 1.05 1.79 2.75 1.28 3.42.98.11-.76.42-1.28.75-1.58-2.59-.29-5.32-1.29-5.32-5.78 0-1.27.46-2.33 1.2-3.14-.12-.3-.52-1.5.12-3.09 0 0 .98-.31 3.2 1.2a11 11 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.59.24 2.79.12 3.09.74.81 1.2 1.87 1.2 3.14 0 4.5-2.74 5.48-5.34 5.77.42.36.79 1.07.79 2.15v3.25c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .6Z"/></svg></a>
     <button id="menu" aria-label="Table of contents" aria-expanded="false" aria-controls="chapters"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   </div>
-  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#sync">Offline device sync</a><a href="#operations">Monitoring and maintenance</a><a href="#recovery">Backup and recovery</a><a href="#acceptance">1.0 upgrade and acceptance</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
+  <div id="chapters" hidden><a href="#start">Quickstart</a><a href="#replay">Query replay</a><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#release-2-0">From observations to memory</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#sync">Offline device sync</a><a href="#operations">Monitoring and maintenance</a><a href="#recovery">Backup and recovery</a><a href="#acceptance">1.0 upgrade and acceptance</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a></div>
 </nav>
 <div id="progress"></div>
 </header>
@@ -46,7 +46,7 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v1.6.0</div>
+    <div class="eyebrow"><i></i> Embedded database <span>/</span> v2.0.0</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
     <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
     <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
@@ -67,7 +67,7 @@
 </section>
 </div>
 <div class="docs wrap">
-<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#sync">Offline device sync</a><a href="#operations">Monitoring and maintenance</a><a href="#recovery">Backup and recovery</a><a href="#acceptance">1.0 upgrade and acceptance</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
+<aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#release-2-0">From observations to memory</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#sync">Offline device sync</a><a href="#operations">Monitoring and maintenance</a><a href="#recovery">Backup and recovery</a><a href="#acceptance">1.0 upgrade and acceptance</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
 <article>
 <section id="start">
 <div class="kicker">Guide &nbsp;/&nbsp; 01</div>
@@ -86,7 +86,7 @@ python3 -m unittest discover -v</code></pre>
 <pre><code># Development machine
 python -m pip wheel --no-deps . -w dist
 # Device, in the directory containing the wheel
-python -m pip install --no-index riemanndb-1.6.0-py3-none-any.whl</code></pre>
+python -m pip install --no-index riemanndb-2.0.0-py3-none-any.whl</code></pre>
 <h3>Write and recall an observation</h3>
 <pre><code class="python">from riemanndb import MemoryDB
 
@@ -276,6 +276,27 @@ riemanndb-device --directory . --profile auto</code></pre>
 <tr><td>forget_below</td><td>0.02</td><td>Range [0, 0.1). Zero disables expiry.</td></tr>
 <tr><td>retry_window_s</td><td>30 days</td><td>Removed event retry window from ingestion</td></tr>
 </tbody></table>
+<h3 id="release-2-0">v2.0 Episodic and semantic memory</h3>
+<p>Attach an <code>episode</code> and application labels <code>subject</code>, <code>property</code>, <code>value</code> in metadata. Use <code>replay_episode()</code> for event-time history and <code>associated()</code> for nearby observations from other modalities. Rerun <code>consolidate()</code> after new labels arrive. The latest vote per source must agree, with two sources by default. Disagreement withdraws the previous summary. Use <code>recall()</code> for the supported answer and <code>trace()</code> for provenance. <code>manage_episode()</code> accepts pin, release, archive or purge. Purge cascades across episode boundaries through evidence.</p>
+<div class="episode-vote">
+<strong>One set of keys, two observations</strong><p>Choose what the microphone reports. This local simulation follows the runnable example below.</p>
+<div class="episode-source"><i></i>09:41:20 &nbsp; Camera · Table</div>
+<div class="episode-options" role="group" aria-label="One set of keys, two observations"><button type="button" data-vote="0" aria-pressed="true">Mic · Table</button><button type="button" data-vote="1" aria-pressed="false">Mic · Door</button><button type="button" data-vote="2" aria-pressed="false">Mic · No report</button></div>
+<output id="episode-answer" aria-live="polite">Table · Both sources agree</output>
+</div>
+<pre><code class="python">from riemanndb import MemoryDB
+
+with MemoryDB(":memory:", clock=lambda: 100) as db:
+    label = {"subject": "keys", "property": "place", "value": "table"}
+    for sensor, kind in [("camera", "image"), ("mic", "audio")]:
+        db.remember("Keys on table", source=sensor, modality=kind,
+                    episode="arrival", metadata=label)
+    photo, sound = db.replay_episode("arrival")
+    assert db.associated(photo.id)[0].id == sound.id
+    key = db.consolidate("arrival", "keys", "place")
+    assert db.recall("keys", "place").value == "table"
+    assert len(db.trace(key)) == 3</code></pre>
+<p>Pin, release and archive affect local observations. Purge removes all episode records and dependent claims. Unnamed sources count as one vote. Nearby observations suggest possible associations.</p>
 <h3 id="evidence">Evidence and conflicting claims</h3>
 <p>The camera sees keys on the table. A voice says they are in the drawer. Adjust the trust assigned to each source. Both observations have the same timestamp. The minimum score is 0.60 and the conflict margin is 0.10.</p>
 <div class="verdict">
@@ -462,7 +483,7 @@ with TemporaryDirectory() as work:
 riemanndb-endurance --directory . --duration 24h --profile jetson --require-board &gt; jetson-24h.jsonl</code></pre>
 <h3 id="acceptance">1.0 upgrade and acceptance</h3>
 <p>The first writable open adds withdrawal tracking to format 7. The ROS 2 recorder only attaches committed poses. If a pose is rejected and no valid earlier pose exists, the frame remains unlocated. Deep checks, backup, restore and upgrade reject zero-length or non-finite embedding norms, including all-zero quantized vectors.</p>
-<p>The 1.x Python API preserves public calling conventions, defaults and result fields. Stop writers, upgrade to a verified copy and check application queries before switching paths. Keep the original for rollback before cutover. Later writes do not flow back to the old file.</p>
+<p>Version 2.0 preserves the v1 Python calling conventions, defaults and result fields. Stop writers, upgrade to a verified copy and check application queries before switching paths. Keep the original for rollback before cutover. Later writes do not flow back to the old file.</p>
 <p>Use the <a href="https://github.com/RiemannChow/RiemannDB/blob/main/tests/api-v1.json">1.0 API baseline ↗</a> to review supported calls. Additions preserve existing calls. Internal SQL layouts, private modules and index caches may change. Check <code>__version__</code> for the SDK and <code>FORMAT_VERSION</code> for the file format.</p>
 <p>Writable opens still migrate older files in place by default. Use <code>MemoryDB(path, auto_migrate=False)</code> to reject old formats in production. Read-only opens never migrate. Choose a new destination below. For SQLCipher, append <code>--key-file</code> and your key file path to each command.</p>
 <pre><code>riemanndb-admin upgrade robot.db candidate.db

@@ -30,6 +30,7 @@ jobs:
           python -m pip install --no-index dist/*.whl
           python -I examples/home_robot.py
           python -I examples/home_robot.py --lang zh
+          python -I examples/episode.py
       - name: Inspect, back up and restore using the installed CLI
         working-directory: ${{ runner.temp }}
         run: |
