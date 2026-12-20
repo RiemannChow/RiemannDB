@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.4.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.5.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -50,6 +50,10 @@ Recorder coalesces writes for 2–20 ms and prioritizes odometry, images and IMU
 ## v1.4 Recoverable transfer
 
 Exchange `feed_state()` over a trusted channel. Check `receiver.sync_plan(state)` for rollback or a changed generation before pulling. For large transfers, drain `sender.stream_chunks(...)` into a dedicated `FrameStore` with `append()`. Resume the same transfer using `incoming.append(outgoing.frames(incoming.offset))` in bounded ranges. Pass `incoming.frames()` to `apply_chunks`. Reuse the original frames. Set a transfer encryption key to keep persisted frames encrypted and remove spools after confirmation. Drivers without blobopen may buffer a payload during the final write.
+
+## v1.5 Operations
+
+Run one `riemanndb-admin protect robot.db vault --cycles 0 --interval 86400 --keep 7` worker under supervision. It restores and verifies each backup before rotation. Check `diagnose robot.db --min-free-bytes 104857600` for JSON alerts and exit 3. Run `drill backup.db scratch` in an existing directory. With all writers stopped, `rollout robot.db slot` creates a new directory and verified copy. Test through `slot/current.db` read-only. Before writes, `rollback slot` switches the link back for the previous binary. Divergence requires reconciliation. Use a private directory with symlink support.
 
 ## Production checks in 1.1
 

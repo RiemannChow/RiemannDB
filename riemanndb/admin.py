@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 from pathlib import Path
 
+from . import operations
 from .database import MemoryDB
 from .device import read_key_file
 from .metrics import page_metrics, prometheus
@@ -16,6 +18,11 @@ def _parser():
     parser = argparse.ArgumentParser(prog="riemanndb-admin", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     for cmd, help_text in (
+        ("diagnose", "read-only health and space alerts"),
+        ("protect", "make and restore-test periodic snapshots"),
+        ("drill", "restore and check a backup in a disposable directory"),
+        ("rollout", "prepare a new offline database slot"),
+        ("rollback", "revert an unchanged offline rollout directory"),
         ("storage", "main file page breakdown and shared budget"),
         ("status", "read-only quick check, capacity and counts"),
         ("metrics", "read-only Prometheus storage gauges"),
@@ -32,7 +39,14 @@ def _parser():
         sub.add_argument(
             "--key-file", type=Path, help="owner-only file containing 32 raw bytes"
         )
-        if cmd in ("backup", "restore", "upgrade"):
+        if cmd == "diagnose":
+            sub.add_argument("--warn-at", type=float, default=0.85)
+            sub.add_argument("--min-free-bytes", type=int, default=0)
+        if cmd == "protect":
+            sub.add_argument("--keep", type=int, default=7)
+            sub.add_argument("--interval", type=int, default=86400)
+            sub.add_argument("--cycles", type=int, default=1, help="0 repeats until stopped")
+        if cmd in ("backup", "restore", "upgrade", "protect", "drill", "rollout"):
             sub.add_argument("destination", type=Path)
         if cmd == "backup":
             sub.add_argument("--destination-key-file", type=Path)
@@ -53,10 +67,37 @@ def _parser():
 
 
 def _run(args):
-    if not args.database.is_file() or not args.database.stat().st_size:
+    if args.command != "rollback" and (
+        not args.database.is_file() or not args.database.stat().st_size
+    ):
         raise FileNotFoundError("expected a nonempty database")
     key = read_key_file(args.key_file) if args.key_file else None
     cmd = args.command
+    if cmd == "diagnose":
+        result = operations.diagnose(args.database, key, args.warn_at, args.min_free_bytes)
+        return result, (1 if not result["ok"] else 3 if result["alerts"] else 0)
+    if cmd == "protect":
+        if args.cycles < 0 or args.interval < 1:
+            raise ValueError("invalid schedule")
+        cycles = 0
+        while True:
+            result = operations.protect(args.database, args.destination, key, args.keep)
+            cycles += 1
+            if cycles == args.cycles:
+                return result, 0
+            print(json.dumps(result, sort_keys=True), flush=True)
+            time.sleep(args.interval)
+    if cmd == "drill":
+        return {
+            "ok": True,
+            "records": operations.drill(args.database, args.destination, key),
+        }, 0
+    if cmd == "rollout":
+        operations.rollout(args.database, args.destination, key)
+        return {"ok": True, "active": "candidate"}, 0
+    if cmd == "rollback":
+        operations.rollback(args.database, key)
+        return {"ok": True, "active": "original"}, 0
     if cmd in ("restore", "upgrade"):
         copy = MemoryDB.upgrade if cmd == "upgrade" else MemoryDB.restore
         copy(args.database, args.destination, key=key)
