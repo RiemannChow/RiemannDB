@@ -390,6 +390,41 @@ class MemoryDB:
         """The active exact-scoring backend."""
         return "rust" if self._native else "python"
 
+    @telemetry.measured
+    def extend_vector_index(self, space: str = "default", *, batch: int = 128) -> int:
+        """Append at most batch rows to a live HNSW graph. Persisted snapshots stay immutable."""
+        sync._integer(batch, 1, 4096)
+        index = self._indexes.get(space)
+        if index is None:
+            raise RuntimeError("build or load a vector index first")
+        with self._transaction(write=False) as db:
+            dimensions = db.execute(
+                "SELECT dimensions FROM spaces WHERE name=?", (space,)
+            ).fetchone()[0]
+            available = self.limits.index_bytes
+            if available is not None:
+                available -= sum(i.reserved for i in self._indexes.values())
+            rows = db.execute(
+                """SELECT id,vector,cold FROM memories WHERE space=? AND id>?
+                ORDER BY id LIMIT ?""",
+                (space, index.cutoff, batch),
+            ).fetchall()
+            if not rows:
+                return 0
+            growth = retrieval._reservation(len(rows), dimensions, available)
+            for key, blob, cold in rows:
+                recovery.checked_vector(key, blob, cold, dimensions)
+            try:
+                index.graph.extend([(key, blob) for key, blob, _ in rows])
+            except BaseException:
+                # Native extension may have consumed a prefix on failure.
+                self._indexes.pop(space, None)
+                raise
+            self._indexes[space] = retrieval.Index(
+                index.graph, rows[-1][0], index.count + len(rows), index.reserved + growth
+            )
+            return len(rows)
+
     def _prepare_index(self, space, *, persist=False, load=False):
         available = self.limits.index_bytes
         if available is not None:

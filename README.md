@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.2.0-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.3.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -42,6 +42,10 @@ Replace the example times with Unix seconds and supply coordinates in a shared f
 ## v1.2 Storage governance
 
 Register every receiver with `sender.acknowledge(receiver.replica_id, 0)` before collection. Only advance from its committed `receiver.sync_cursor(sender.replica_id)`. Call `govern_storage()` periodically. It doubles the batch below 20% headroom, expires retry guards and reclaims confirmed withdrawals while retaining fact cutoffs. `retire_receiver(id)` permanently excludes a device. Reseed stale receivers from zero in a new database. Upgrade all peers first. Pass a previous `storage_forecast()` sample to estimate seconds left at the observed page growth rate. Allow extra disk for journals.
+
+## v1.3 Sensor ingestion
+
+Recorder coalesces writes for 2–20 ms and prioritizes odometry, images and IMU in that order within each queue window. Set ROS 2 `submit_timeout_s` for bounded waiting. Zero returns immediately on a full queue. Track per-sensor drops and batch sizes in `stats()`. After building a Rust index, call `extend_vector_index(batch=128)` to append new vectors in memory. Search also scores the unindexed tail. Rebuild to save a fresh snapshot.
 
 ## Production checks in 1.1
 

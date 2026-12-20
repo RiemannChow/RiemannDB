@@ -1,0 +1,50 @@
+[
+  {
+    "hz": {
+      "odometry": 5,
+      "imu": 10,
+      "image": 5
+    },
+    "profile": "generic",
+    "elapsed_s_including_flush": 10.03,
+    "input": 200,
+    "stored": 200,
+    "counts": {
+      "accepted": 200,
+      "processed": 200,
+      "dropped": 0,
+      "invalid": 0,
+      "rejected": 0,
+      "batches": 112,
+      "largest_batch": 3,
+      "queued": 0,
+      "batch_target": 4,
+      "pending_media_bytes": 0
+    },
+    "declined": {}
+  },
+  {
+    "hz": {
+      "odometry": 50,
+      "imu": 100,
+      "image": 30
+    },
+    "profile": "generic",
+    "elapsed_s_including_flush": 10.06,
+    "input": 1800,
+    "stored": 1800,
+    "counts": {
+      "accepted": 1800,
+      "processed": 1800,
+      "dropped": 0,
+      "invalid": 0,
+      "rejected": 0,
+      "batches": 113,
+      "largest_batch": 29,
+      "queued": 0,
+      "batch_target": 16,
+      "pending_media_bytes": 0
+    },
+    "declined": {}
+  }
+]

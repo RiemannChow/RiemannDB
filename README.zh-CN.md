@@ -23,7 +23,7 @@ python3 -m examples.home_robot --lang zh
 python3 -m unittest discover -v
 ```
 
-在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.2.0-py3-none-any.whl`。
+在其他项目使用时，在虚拟环境中执行 `python -m pip install .`。如果设备不能联网，可在开发机用 `python -m pip wheel --no-deps . -w dist` 构建 wheel，将文件复制到设备后执行 `python -m pip install --no-index riemanndb-1.3.0-py3-none-any.whl`。
 
 ```python
 from riemanndb import MemoryDB
@@ -42,6 +42,10 @@ with MemoryDB("robot.db") as db:
 ## v1.2 容量治理
 
 回收前为每个接收端调用 `sender.acknowledge(receiver.replica_id, 0)`，此后仅按已提交的 `receiver.sync_cursor(sender.replica_id)` 推进。定期调用 `govern_storage()`，可用空间低于 20% 时加倍处理过期去重记录和已确认的撤回标记，保留事实时间界限。`retire_receiver(id)` 永久移除下游设备。过旧副本需从空库重新同步。请先升级所有节点。给 `storage_forecast()` 传入上次采样可按实际页面增长估算剩余秒数，日志空间另留。
+
+## v1.3 传感器写入
+
+录制器用 2–20 毫秒合并写入，在每个队列窗口内依次优先处理里程计、图像和 IMU。通过 ROS 2 参数 `submit_timeout_s` 设置等待上限，默认为零，满队列立即返回。`stats()` 报告各类丢弃量和批量大小。创建 Rust 索引后调用 `extend_vector_index(batch=128)` 分批追加向量，尚未追加的数据仍参与检索。持久化新版快照需要重建索引。
 
 ## 1.1 生产验证
 
