@@ -44,14 +44,14 @@ def _advance(db: sqlite3.Connection, key: int, stage: int) -> int:
     ).fetchone()
     saved = 0
     if stage >= 2 and not cold and vector:
-        from .recovery import IntegrityError
+        from .recovery import verify_digest
 
         check = db.execute(
             "SELECT metadata,c.digest FROM content_checks c JOIN memories USING(id) WHERE id=?",
             (key,),
         ).fetchone()
-        if check and codec.content_digest(check[0], vector) != check[1]:
-            raise IntegrityError(f"damaged metadata or vector on memory {key}")
+        if check:
+            verify_digest(key, check[0], vector, check[1])
         packed = codec.quantize(vector)
         if check:
             db.execute(

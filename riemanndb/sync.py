@@ -6,7 +6,6 @@ import base64
 import hmac
 import json
 import re
-import struct
 import sys
 from dataclasses import dataclass
 
@@ -124,16 +123,28 @@ def _describe(db, key, now, *, binary=None):
     except KeyError:
         return _expired_claim(db, key)
     node = chain[-1]
-    row = db.execute("SELECT * FROM memories WHERE id=?", (key,)).fetchone()
-    vector = row["vector"]
-    if vector:
-        fmt = f"{len(vector)}b" if row["cold"] else f"<{len(vector) // 4}f"
-        vector = struct.unpack(fmt, vector)
+    row = db.execute(
+        """SELECT m.*,s.dimensions FROM memories m LEFT JOIN spaces s ON s.name=m.space
+           WHERE m.id=?""",
+        (key,),
+    ).fetchone()
+    metadata = recovery.checked_metadata(key, row["metadata"])
+    vector = None
+    if row["space"] is not None or row["vector"] is not None:
+        vector = recovery.checked_vector(key, row["vector"], row["cold"], row["dimensions"])
+    # Older read-only files can lack the table, and legacy rows may have no
+    # digest. Never replace an existing checksum with one from damaged bytes.
+    if db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='content_checks'"
+    ).fetchone():
+        check = db.execute("SELECT digest FROM content_checks WHERE id=?", (key,)).fetchone()
+        if check:
+            recovery.verify_digest(key, row["metadata"], row["vector"], check[0])
     props = {
         "text": row["text"],
         "source": row["source"] or "default",
         "modality": row["modality"],
-        "metadata": json.loads(row["metadata"]),
+        "metadata": metadata,
         "episode": row["episode"],
         "observed_at": row["observed"],
         "frame": row["frame"],

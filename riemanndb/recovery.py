@@ -42,6 +42,41 @@ def _finite_json(value):
     return number
 
 
+def checked_vector(key, blob, cold, dimensions):
+    if (
+        type(dimensions) is not int
+        or not 1 <= dimensions <= 16384
+        or not isinstance(blob, bytes)
+        or len(blob) != dimensions * (1 if cold else 4)
+    ):
+        raise IntegrityError(f"invalid vector encoding on memory {key}")
+    values = struct.unpack(f"{dimensions}b" if cold else f"<{dimensions}f", blob)
+    norm = math.hypot(*values)
+    if (
+        not norm
+        or not math.isfinite(norm)
+        or (max(map(abs, values)) != 127 if cold else not math.isclose(norm, 1, rel_tol=1e-5))
+    ):
+        raise IntegrityError(f"invalid vector norm on memory {key}")
+    return values
+
+
+def checked_metadata(key, meta):
+    try:
+        if isinstance(meta, str):
+            value = json.loads(meta, parse_float=_finite_json, parse_constant=_finite_json)
+            if isinstance(value, dict):
+                return value
+    except (ValueError, RecursionError) as exc:
+        raise IntegrityError(f"invalid metadata on memory {key}") from exc
+    raise IntegrityError(f"invalid metadata on memory {key}")
+
+
+def verify_digest(key, meta, blob, digest):
+    if codec.content_digest(meta, blob) != digest:
+        raise IntegrityError(f"damaged metadata or vector on memory {key}")
+
+
 def _structures(db):
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     triggers = {
@@ -91,10 +126,7 @@ def _structures(db):
         "SELECT id,metadata,observed,touched,base,expires,received FROM memories"
     ):
         try:
-            if not isinstance(row[1], str) or not isinstance(
-                json.loads(row[1], parse_float=_finite_json, parse_constant=_finite_json), dict
-            ):
-                raise TypeError("expected a metadata object")
+            checked_metadata(row[0], row[1])
             if any(v is not None and not math.isfinite(v) for v in row[2:]):
                 raise ValueError("invalid numeric field")
         except (ValueError, TypeError, RecursionError) as exc:
@@ -103,8 +135,7 @@ def _structures(db):
         for key, meta, blob, digest in db.execute(
             "SELECT id,metadata,vector,c.digest FROM content_checks c JOIN memories USING(id)"
         ):
-            if codec.content_digest(meta, blob) != digest:
-                raise IntegrityError(f"damaged metadata or vector on memory {key}")
+            verify_digest(key, meta, blob, digest)
 
 
 def check(db: sqlite3.Connection) -> bool:
@@ -155,24 +186,7 @@ def check(db: sqlite3.Connection) -> bool:
         """SELECT m.id,m.vector,m.cold,s.dimensions FROM memories m
            JOIN spaces s ON s.name=m.space"""
     ):
-        if (
-            type(dimensions) is not int
-            or not 1 <= dimensions <= 16384
-            or not isinstance(blob, bytes)
-        ):
-            raise IntegrityError(f"invalid vector encoding on memory {key}")
-        values = struct.unpack(f"{dimensions}b" if cold else f"<{dimensions}f", blob)
-        norm = math.hypot(*values)
-        if (
-            not norm
-            or not math.isfinite(norm)
-            or (
-                max(map(abs, values)) != 127
-                if cold
-                else not math.isclose(norm, 1, rel_tol=1e-5)
-            )
-        ):
-            raise IntegrityError(f"invalid vector norm on memory {key}")
+        checked_vector(key, blob, cold, dimensions)
     _structures(db)
     for key, data, compressed, digest in db.execute(
         """SELECT id,payload,compressed,digest FROM memories LEFT JOIN media USING(id)

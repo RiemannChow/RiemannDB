@@ -1,10 +1,11 @@
 import secrets
+import struct
 import tempfile
 import unittest
 from importlib.util import find_spec
 from pathlib import Path
 
-from riemanndb import CapacityError, MemoryDB, SyncResult
+from riemanndb import CapacityError, IntegrityError, MemoryDB, SyncResult
 
 
 class TransferTests(unittest.TestCase):
@@ -23,6 +24,35 @@ class TransferTests(unittest.TestCase):
         return self.source.export_chunks(
             after=after, secret=self.secret, chunk_bytes=1024, **opts
         )
+
+    def test_export_checks_metadata_and_vectors_before_delivery(self):
+        key = self.source.remember("zone", metadata={"room": 1}, vector=[1, 0])
+        self.source.publish([key])
+        sql = self.source._db
+        original = sql.execute(
+            "SELECT metadata,vector FROM memories WHERE id=?", (key,)
+        ).fetchone()
+        with MemoryDB(self.path) as dest:
+            dest.apply_chunks(self.frames(), **self.options)
+            for field, value in (
+                ("metadata", '{"room":2}'),
+                ("vector", struct.pack("<2f", 0, 1)),
+                ("metadata", '{"room":1e999}'),
+                ("vector", b"short"),
+            ):
+                with self.subTest(field=field, value=value):
+                    sql.execute(f"UPDATE memories SET {field}=? WHERE id=?", (value, key))
+                    with self.assertRaises(IntegrityError):
+                        self.source.export_changes(after=1, secret=self.secret)
+                    with self.assertRaises(IntegrityError):
+                        list(self.frames(after=1))
+                    self.assertEqual(dest.sync_cursor(self.source.replica_id), 1)
+                    sql.execute(
+                        "UPDATE memories SET metadata=?,vector=? WHERE id=?", (*original, key)
+                    )
+            dest.apply_chunks(self.frames(after=1), **self.options)
+            self.assertEqual(dest.get(2).metadata, {"room": 1})
+            self.assertTrue(dest.check_integrity())
 
     def test_drop_mix_reorder_duplicate_and_resume(self):
         parts = list(self.frames())
