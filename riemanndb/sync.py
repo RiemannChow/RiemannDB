@@ -9,7 +9,7 @@ import re
 import sys
 from dataclasses import dataclass
 
-from . import intelligence, recovery, security, storage
+from . import governance, intelligence, recovery, security, storage
 from .model import finite
 from .retention import CapacityError
 
@@ -216,7 +216,8 @@ def export(db, replica, now, after, limit, secret, max_bytes):
     _integer(limit, 1, MAX_ROWS)
     _integer(max_bytes, 1, MAX_PACKET)
     entries = []
-    header = f'["{replica}",{after},['.encode()
+    boundary = governance.boundary(db, after)
+    header = f'["{replica}",{boundary},['.encode()
     size = len(header) + 2 + len(_DOMAIN) + 32
     for seq, key, removed in db.execute(
         "SELECT seq,local_id,removed FROM outbox WHERE seq>? ORDER BY seq LIMIT ?",
@@ -233,7 +234,12 @@ def export(db, replica, now, after, limit, secret, max_bytes):
             raise CapacityError("one change exceeds the packet limit")
         entries.append(item)
     if not entries:
-        return None
+        if isinstance(boundary, int):
+            return None
+        item = json.dumps([boundary[1], 1, {"checkpoint": True}]).encode()
+        if size + len(item) > max_bytes:
+            raise CapacityError("checkpoint exceeds packet limit")
+        entries.append(item)
     body = _DOMAIN + header + b",".join(entries) + b"]]"
     return hmac.digest(secret, body, "sha256") + body
 
@@ -254,12 +260,16 @@ def validate(message, peer):
     sender, after, entries = message
     if sender != peer:
         raise ValueError("unexpected replica")
+    low = 0
+    if isinstance(after, list):
+        after, low = after
+        _integer(low)
     seq = _integer(after, 0)
     _integer(len(entries), 1, MAX_ROWS)
     for change, key, _ in entries:
         seq = _integer(change, seq + 1)
         _integer(key)
-    return after, entries
+    return after, entries, low
 
 
 def _local(db, peer, key):
@@ -336,7 +346,7 @@ def apply(owner, db, packet, peer, secret):
     return apply_entries(owner, db, peer, *_decode(packet, peer, secret))
 
 
-def apply_entries(owner, db, peer, after, entries, *, binary=None):
+def apply_entries(owner, db, peer, after, entries, low=0, *, binary=None):
     progress = cursor(db, peer)
     if _retired(db, peer):
         raise ValueError("retired peer")
@@ -349,11 +359,14 @@ def apply_entries(owner, db, peer, after, entries, *, binary=None):
         raise ValueError("cursor mismatch: request a packet from the committed cursor")
     now = owner._before_write(db)
     db.execute("INSERT OR IGNORE INTO sync_progress VALUES(?,0)", (peer,))
+    governance.accept(db, peer, progress, low)
     added = []
     removed = skipped = 0
     # Apply in sequence order. Moving a withdrawal ahead of a replacement can
     # create a tombstone that wrongly blocks an equal-time higher-confidence row.
-    for _, key, value in entries:
+    for seq, key, value in entries:
+        if low and seq == low and value == {"checkpoint": True}:
+            continue
         if value is None or isinstance(value, dict):
             roots = [
                 row[0]

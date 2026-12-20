@@ -23,7 +23,7 @@ python3 -m examples.home_robot
 python3 -m unittest discover -v
 ```
 
-For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.1.1-py3-none-any.whl` on the device.
+For Chinese output, run `python3 -m examples.home_robot --lang zh`. To use the SDK in another project, activate its virtual environment and run `python -m pip install .` from the checkout. For offline devices, build with `python -m pip wheel --no-deps . -w dist`, copy the wheel, then run `python -m pip install --no-index riemanndb-1.2.0-py3-none-any.whl` on the device.
 
 ```python
 from riemanndb import MemoryDB
@@ -38,6 +38,10 @@ with MemoryDB("robot.db") as db:
 ```
 
 Replace the example times with Unix seconds and supply coordinates in a shared frame. Your application generates captions and embeddings. Use a separate `space` for each model and version.
+
+## v1.2 Storage governance
+
+Register every receiver with `sender.acknowledge(receiver.replica_id, 0)` before collection. Only advance from its committed `receiver.sync_cursor(sender.replica_id)`. Call `govern_storage()` periodically. It doubles the batch below 20% headroom, expires retry guards and reclaims confirmed withdrawals while retaining fact cutoffs. `retire_receiver(id)` permanently excludes a device. Reseed stale receivers from zero in a new database. Upgrade all peers first. Pass a previous `storage_forecast()` sample to estimate seconds left at the observed page growth rate. Allow extra disk for journals.
 
 ## Production checks in 1.1
 

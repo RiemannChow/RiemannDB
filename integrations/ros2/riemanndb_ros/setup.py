@@ -6,7 +6,7 @@ from setuptools import setup
 
 setup(
     name="riemanndb_ros",
-    version="1.1.1",
+    version="1.2.0",
     packages=[],
     data_files=[
         ("share/ament_index/resource_index/packages", ["resource/riemanndb_ros"]),

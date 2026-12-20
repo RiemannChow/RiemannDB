@@ -62,6 +62,9 @@ def breakdown(db):
             group = "retry"
         elif table in (
             "origins",
+            "feed_floor",
+            "feed_baseline",
+            "receiver_ack",
             "outbox",
             "fact_versions",
             "fact_withdrawals",
