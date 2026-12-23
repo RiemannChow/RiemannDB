@@ -4,10 +4,10 @@ import threading
 import unittest
 from http.client import HTTPConnection
 from pathlib import Path
-from urllib.parse import urlsplit, urlencode
+from urllib.parse import urlencode, urlsplit
 
 from riemanndb import MemoryDB
-from riemanndb.studio import server, timeline, media
+from riemanndb.studio import media, server, timeline
 
 
 class Studio(unittest.TestCase):

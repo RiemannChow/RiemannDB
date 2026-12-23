@@ -12,8 +12,11 @@ from urllib.parse import parse_qs, urlsplit
 from .database import MemoryDB
 from .device import read_key_file
 
-ASSETS = {"": ("html", "text/html"), "studio.js": ("js", "text/javascript"),
-          "studio.css": ("css", "text/css")}
+ASSETS = {
+    "": ("html", "text/html"),
+    "studio.js": ("js", "text/javascript"),
+    "studio.css": ("css", "text/css"),
+}
 
 
 def timeline(db, query):
@@ -33,8 +36,10 @@ def timeline(db, query):
     if offset < 0:
         raise ValueError
     rows = db._db.execute(
-        "SELECT id FROM memories WHERE " + " AND ".join(conditions)
-        + " ORDER BY observed DESC,id DESC LIMIT 101 OFFSET ?", [*args, offset]
+        "SELECT id FROM memories WHERE "
+        + " AND ".join(conditions)
+        + " ORDER BY observed DESC,id DESC LIMIT 101 OFFSET ?",
+        [*args, offset],
     ).fetchall()
     items = []
     for row in rows[:100]:
@@ -47,9 +52,13 @@ def timeline(db, query):
 
 
 def media(data):
-    for marker, mime in [(b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG\r\n\x1a\n", "image/png"),
-                         (b"OggS", "audio/ogg"), (b"ID3", "audio/mpeg"),
-                         (b"\x1aE\xdf\xa3", "video/webm")]:
+    for marker, mime in [
+        (b"\xff\xd8\xff", "image/jpeg"),
+        (b"\x89PNG\r\n\x1a\n", "image/png"),
+        (b"OggS", "audio/ogg"),
+        (b"ID3", "audio/mpeg"),
+        (b"\x1aE\xdf\xa3", "video/webm"),
+    ]:
         if data.startswith(marker):
             return mime
     if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
@@ -73,8 +82,10 @@ def server(paths, port=0, key=None):
             self.send_header("Cache-Control", "no-store")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy",
-                             "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+            )
             self.end_headers()
             self.wfile.write(data)
 
@@ -84,7 +95,7 @@ def server(paths, port=0, key=None):
                 return self.reply(b"", "text/plain", 404)
             try:
                 url = urlsplit(self.path)
-                route = url.path[len(prefix):]
+                route = url.path[len(prefix) :]
                 if route in ASSETS:
                     ext, mime = ASSETS[route]
                     return self.reply(Path(__file__).with_suffix("." + ext).read_bytes(), mime)
@@ -101,8 +112,10 @@ def server(paths, port=0, key=None):
                         item = db.get(ident)
                         if item is None:
                             raise KeyError
-                        result = {"memory": asdict(item),
-                                  "trace": [asdict(e) for e in db.trace(ident)]}
+                        result = {
+                            "memory": asdict(item),
+                            "trace": [asdict(e) for e in db.trace(ident)],
+                        }
                     elif route == "media":
                         ident = int(params["id"])
                         item = db.get(ident)
