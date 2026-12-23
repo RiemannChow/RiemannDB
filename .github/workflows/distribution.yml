@@ -1,0 +1,43 @@
+name: Offline SDK
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'native/**'
+      - 'integrations/cpp/**'
+      - 'riemanndb/connectors.py'
+      - 'pyproject.toml'
+      - '.github/workflows/distribution.yml'
+permissions:
+  contents: read
+jobs:
+  wheelhouse:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install maturin pybind11 cyclonedx-bom
+          python -m pip wheel --no-deps . -w dist
+          maturin build --release --locked -m native/Cargo.toml -o dist
+          python -m venv /tmp/offline
+          /tmp/offline/bin/python -m pip install --no-index --find-links dist 'riemanndb[native]'
+          /tmp/offline/bin/python -I -c 'import riemanndb_native, riemanndb'
+          /tmp/offline/bin/python -m benchmarks.vector_search --rows 600 --dim 16 --queries 5 --min-recall 0.8
+          cyclonedx-py environment /tmp/offline/bin/python -o dist/python.cdx.json
+          cargo metadata --manifest-path native/Cargo.toml --locked --format-version 1 > dist/cargo.json
+          python -m pip install --no-index --find-links dist riemanndb
+          c++ -std=c++17 -fvisibility=hidden $(python -m pybind11 --includes) integrations/cpp/smoke.cpp $(python3-config --embed --ldflags) -o /tmp/sdk
+          /tmp/sdk
+          cd dist && sha256sum *.whl > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-${{ matrix.runner }}
+          path: dist/
