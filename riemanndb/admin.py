@@ -16,7 +16,9 @@ from .metrics import page_metrics, prometheus
 
 def _parser():
     parser = argparse.ArgumentParser(prog="riemanndb-admin", description=__doc__)
-    parser.add_argument("--audit", action="store_true", help="write JSON audit events to stderr")
+    parser.add_argument(
+        "--audit", action="store_true", help="write JSON audit events to stderr"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     for cmd, help_text in (
         ("diagnose", "read-only health and space alerts"),
@@ -163,11 +165,22 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "status" and args.warn_at is not None and not 0 < args.warn_at <= 1:
         parser.error("--warn-at must be in (0,1]")
+
     def audit(stage, status=None):
         if args.audit:
-            print(json.dumps({"event": "riemanndb.admin", "time": time.time(),
-                              "command": args.command, "stage": stage, "status": status}),
-                  file=sys.stderr, flush=True)
+            print(
+                json.dumps(
+                    {
+                        "event": "riemanndb.admin",
+                        "time": time.time(),
+                        "command": args.command,
+                        "stage": stage,
+                        "status": status,
+                    }
+                ),
+                file=sys.stderr,
+                flush=True,
+            )
 
     audit("start")
     try:

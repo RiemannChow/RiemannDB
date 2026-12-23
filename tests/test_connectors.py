@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from riemanndb import MemoryDB
 from riemanndb.agent import lookup
-from riemanndb.connectors import Encoder, transcribe, describe
+from riemanndb.connectors import Encoder, describe, transcribe
 
 
 class Connectors(unittest.TestCase):
@@ -16,7 +16,9 @@ class Connectors(unittest.TestCase):
             with MemoryDB(path) as db:
                 key = encoder.remember(db, "keys", modality="image", payload=b"sample")
                 db.remember("other", vector=[1, 0], space="other")
-                self.assertEqual([key], [r.id for r in encoder.search(db, "keyring", reinforce=False)])
+                self.assertEqual(
+                    [key], [r.id for r in encoder.search(db, "keyring", reinforce=False)]
+                )
             self.assertEqual(lookup(path, None, "keys", 1)[0]["id"], key)
             with self.assertRaises(ValueError):
                 lookup(path, None, "keys", 26)
@@ -24,15 +26,21 @@ class Connectors(unittest.TestCase):
                 self.assertEqual(db.search("keys")[0].hits, 0)
 
     def test_inference_contracts(self):
-        model = SimpleNamespace(transcribe=lambda audio: ([SimpleNamespace(text=" hello")], None))
+        model = SimpleNamespace(
+            transcribe=lambda audio: ([SimpleNamespace(text=" hello")], None)
+        )
         self.assertEqual(transcribe(model, b""), "hello")
-        self.assertEqual(describe(lambda **kw: [{"generated_text":"door"}], None, "what?"), "door")
+        self.assertEqual(
+            describe(lambda **kw: [{"generated_text": "door"}], None, "what?"), "door"
+        )
 
     def test_audit(self):
         import contextlib
         import io
         import json
+
         from riemanndb.admin import main
+
         events = io.StringIO()
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "sensitive.db"
@@ -42,5 +50,7 @@ class Connectors(unittest.TestCase):
                 self.assertEqual(main(["--audit", "status", str(path)]), 0)
         self.assertNotIn("private", events.getvalue())
         self.assertNotIn("sensitive", events.getvalue())
-        self.assertEqual([json.loads(line)["stage"] for line in events.getvalue().splitlines()],
-                         ["start", "finish"])
+        self.assertEqual(
+            [json.loads(line)["stage"] for line in events.getvalue().splitlines()],
+            ["start", "finish"],
+        )

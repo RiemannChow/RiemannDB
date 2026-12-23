@@ -1,7 +1,7 @@
 """Optional local inference adapters. Load models once, outside sensor callbacks."""
 
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
-from typing import Callable, Iterable
 
 from .database import MemoryDB
 
@@ -57,9 +57,13 @@ def vision_encoder(directory, space):
     @torch.inference_mode()
     def encode(**inputs):
         if "text" in inputs:
-            tokens = processor(text=inputs["text"], padding="max_length",
-                               max_length=model.config.text_config.max_position_embeddings,
-                               truncation=True, return_tensors="pt")
+            tokens = processor(
+                text=inputs["text"],
+                padding="max_length",
+                max_length=model.config.text_config.max_position_embeddings,
+                truncation=True,
+                return_tensors="pt",
+            )
             vector = model.get_text_features(**tokens)
         else:
             pixels = processor(images=inputs["images"], return_tensors="pt")
@@ -75,6 +79,7 @@ def vision_encoder(directory, space):
 
 def runtime_encoder(session, space, tokenize, output):
     """Pass a configured ONNX Runtime session (CPU, CUDA or TensorRT EP)."""
+
     def encode(text):
         vector = session.run([output], tokenize(text))[0]
         if vector.ndim != 2 or vector.shape[0] != 1:
@@ -92,7 +97,10 @@ def transcribe(model, audio, **options):
 
 def describe(pipeline, image, prompt):
     """A local image-text-to-text pipeline, e.g. Qwen2.5-VL, and a PIL image."""
-    messages = [{"role": "user", "content": [
-        {"type": "image", "image": image}, {"type": "text", "text": prompt}
-    ]}]
+    messages = [
+        {
+            "role": "user",
+            "content": [{"type": "image", "image": image}, {"type": "text", "text": prompt}],
+        }
+    ]
     return pipeline(text=messages, return_full_text=False)[0]["generated_text"]
