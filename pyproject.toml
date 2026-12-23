@@ -16,13 +16,13 @@ transport = ["cryptography>=43"]
 encryption = ["sqlcipher3>=0.6.5,<0.7"]
 
 [project.scripts]
-riemanndb-studio = "riemanndb.studio:main"
 riemanndb-durability = "riemanndb.durability:main"
 riemanndb-endurance = "riemanndb.endurance:main"
 riemanndb-acceptance = "riemanndb.acceptance:main"
 riemanndb-admin = "riemanndb.admin:main"
 riemanndb-device = "riemanndb.device:main"
 riemanndb-ros2 = "riemanndb.ros2:main"
+riemanndb-studio = "riemanndb.studio:main"
 
 [project.urls]
 Repository = "https://github.com/RiemannChow/RiemannDB"
