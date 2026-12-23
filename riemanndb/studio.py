@@ -128,7 +128,7 @@ def server(paths, port=0, key=None):
                 payload = json.dumps(result, allow_nan=False).encode()
             except KeyError:
                 return self.reply(b"", "text/plain", 404)
-            except Exception:
+            except Exception:  # noqa: BLE001 - redact database errors at the HTTP boundary
                 return self.reply(b"Unable to read selection", "text/plain", 400)
             self.reply(payload, "application/json")
 
