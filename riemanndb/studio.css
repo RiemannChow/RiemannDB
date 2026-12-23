@@ -1,0 +1,36 @@
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.55 system-ui,sans-serif;color:#172c37;background:#f2f5f6}
+header,footer,h2,.bar,form,label,button{display:flex;align-items:center;gap:10px}
+header{padding:18px 3vw;background:#122a36;color:white;gap:26px}
+header b{font-size:19px;letter-spacing:-.5px;margin-right:auto}
+i{display:inline-block;width:29px;text-align:center;border-radius:8px;background:#85e8cc;color:#122a36;margin-right:6px}
+header span,small{color:#85e8cc;font-weight:500}
+small{letter-spacing:1px;font-size:11px}
+main{padding:24px 3vw}
+section{background:white;border:1px solid #dbe4e7;border-radius:13px;overflow:hidden;margin-bottom:16px;min-width:0}
+.bar{padding:16px;justify-content:space-between}
+form,.bar,header,footer{flex-wrap:wrap}
+input,select,button{font:inherit;color:inherit;border:1px solid #d6e0e4;background:white;border-radius:7px;padding:8px 12px}
+select{color:#172c37;max-width:210px}
+input{width:100px;accent-color:#07816e}
+#q{width:220px}
+button{cursor:pointer}
+.primary,button:hover{background:#076d60;color:white}
+button:disabled{opacity:.4;cursor:default}
+.grid{display:grid;grid-template-columns: minmax(260px,1fr) minmax(330px,1.42fr) minmax(270px,1fr);gap:16px;align-items:start}
+h2,footer{justify-content:space-between;margin:0;padding:14px 17px;font-size:15px}
+h2{border-bottom:1px solid #e4ebed}
+h2 span,footer,#stats,time{font:12px/1.6 ui-monospace,monospace;color:#516a76}
+#list,article{max-height:70vh;overflow:auto}
+#list button{display:block;text-align:left;border:0;border-radius:0;width:100%;padding:16px 18px;border-bottom:1px solid #edf0f2}
+#list button:hover,#list .active{background:#e5f6f1;box-shadow:inset 4px 0 #098675;color:#15594e}
+time{display:block;margin-bottom:4px}
+article,#preview{padding:18px}
+article,button,pre,span{overflow-wrap:anywhere}
+pre{white-space:pre-wrap;font-size:12px}
+article button{font-size:13px;margin:6px 0;text-align:left}
+h3{font-size:12px;letter-spacing:1px;color:#087669;text-transform:uppercase;margin:18px 0 4px}
+canvas{display:block;width:100%;background:#142e3c;cursor:crosshair}
+img,video,audio{display:block;max-width:100%;max-height:320px;margin:auto}
+progress{accent-color:#058675;width:100%}
+@media(max-width:960px){.grid{grid-template-columns:1fr}#list{max-height:360px}header{gap:10px}main{padding:14px}}

@@ -1,3 +1,5 @@
+[Open the local Studio guide](STUDIO.md)
+
 [![RiemannDB — Local memory for robots](docs/banner.png)](https://riemannchow.github.io/RiemannDB/)
 
 **English** · [简体中文](README.zh-CN.md)
