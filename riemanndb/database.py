@@ -962,7 +962,7 @@ class MemoryDB:
             position=None if row["x"] is None else (row["x"], row["y"], row["z"]),
             frame=row["frame"],
             episode=row["episode"],
-            metadata=json.loads(row["metadata"]),
+            metadata={} if row["metadata"] == "{}" else json.loads(row["metadata"]),
             fact=row["fact"],
             current=bool(row["is_current"]),
             confidence=row["confidence"],
@@ -1000,6 +1000,57 @@ class MemoryDB:
         approximate: bool = False,
         ef_search: int = 512,
     ) -> list[Memory]:
+        """Intersect filters and return top hits. Time and Euclidean radius are inclusive."""
+        return self._search(
+            text,
+            vector=vector,
+            space=space,
+            near=near,
+            radius=radius,
+            frame=frame,
+            since=since,
+            until=until,
+            fact=fact,
+            modality=modality,
+            episode=episode,
+            history=history,
+            limit=limit,
+            reinforce=reinforce,
+            approximate=approximate,
+            ef_search=ef_search,
+            ids_only=False,
+        )
+
+    @telemetry.measured
+    def search_ids(
+        self, text: str | None = None, *, ef_search: int = 32, **filters
+    ) -> list[int]:
+        """Rank without hydration or reinforcement. Pass approximate=True to use HNSW."""
+        return self._search(
+            text, reinforce=False, ids_only=True, ef_search=ef_search, **filters
+        )
+
+    def _search(
+        self,
+        text: str | None = None,
+        *,
+        ids_only: bool,
+        vector: Iterable[float] | None = None,
+        space: str = "default",
+        near: Point | None = None,
+        radius: float | None = None,
+        frame: str = "map",
+        since: float | None = None,
+        until: float | None = None,
+        fact: str | None = None,
+        modality: str | None = None,
+        episode: str | None = None,
+        history: bool = False,
+        limit: int = 10,
+        reinforce: bool | None = None,
+        approximate: bool = False,
+        ef_search: int = 512,
+    ) -> list[Memory] | list[int]:
         """Intersect filters and return top hits. Time and Euclidean radius are inclusive."""
         if reinforce is None:
             reinforce = not self._read_only
@@ -1076,7 +1127,10 @@ class MemoryDB:
                 native=self._native,
                 index=index,
                 ef_search=ef_search,
+                ids_only=ids_only,
             )
+            if ids_only:
+                return winners
             hits = [self._snapshot(row, now, sim) for row, sim in winners]
             if reinforce:
                 for item in hits:
