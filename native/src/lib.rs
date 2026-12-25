@@ -69,6 +69,43 @@ fn cosines(py: Python<'_>, query: Vec<f64>, rows: Vec<Bound<'_, PyBytes>>) -> Py
     .map_err(PyValueError::new_err)
 }
 
+type InputRow<'py> = (i64, f64, f64, f64, Bound<'py, PyBytes>);
+type RankedRow = (f64, f64, i64, f64);
+
+/// Keep only each batch's top k before crossing back into Python.
+#[pyfunction]
+fn rank_batch(
+    py: Python<'_>,
+    query: Vec<f64>,
+    rows: Vec<InputRow<'_>>,
+    now: f64,
+    half_life: f64,
+    k: usize,
+) -> PyResult<Vec<RankedRow>> {
+    dimensions(query.len())?;
+    let items: Vec<_> = rows
+        .iter()
+        .map(|(id, t, b, u, v)| (*id, *t, *b, *u, v.as_bytes()))
+        .collect();
+    py.detach(|| {
+        let mut ranked = Vec::with_capacity(items.len());
+        for (id, observed, base, touched, blob) in items {
+            let sim = score(&query, blob)?;
+            let strength = base * (-(now - touched).max(0.0) / half_life).exp2();
+            let rank = 0.8 * (sim + 1.0) / 2.0 + 0.2 * strength;
+            ranked.push((rank, observed, id, sim));
+        }
+        if k < ranked.len() {
+            ranked.select_nth_unstable_by(k, |a, b| {
+                b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal)
+            });
+            ranked.truncate(k);
+        }
+        Ok::<_, &'static str>(ranked)
+    })
+    .map_err(PyValueError::new_err)
+}
+
 #[pyclass]
 struct Hnsw {
     dim: usize,
@@ -156,6 +193,7 @@ impl Hnsw {
 fn riemanndb_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_class::<Hnsw>()?;
+    m.add_function(wrap_pyfunction!(rank_batch, m)?)?;
     m.add_function(wrap_pyfunction!(cosines, m)?)?;
     Ok(())
 }

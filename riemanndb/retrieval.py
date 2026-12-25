@@ -173,13 +173,15 @@ def top_k(
     native: ModuleType | None,
     index: Index | None,
     ef_search: int,
-) -> list[tuple[sqlite3.Row, float | None]]:
+    ids_only: bool = False,
+) -> list[tuple[sqlite3.Row, float | None]] | list[int]:
     """Rank lightweight rows, fetching descriptions and metadata only for the winners."""
     fields = "id,observed,base,touched"
+    rank = getattr(native, "rank_batch", None) if query else None
+    if query:
+        fields += ",vector" if rank else ",vector,cold"
     if near is not None:
         fields += ",x,y,z"
-    if query:
-        fields += ",vector,cold"
     sql = f"SELECT {fields} FROM memories"
 
     def candidates(rows):
@@ -189,6 +191,9 @@ def top_k(
                     r for r in batch if math.dist(near, (r["x"], r["y"], r["z"])) <= radius
                 ]
             if not batch:
+                continue
+            if rank:
+                yield from rank(query, [r[:5] for r in batch], now, policy.half_life_s, limit)
                 continue
             if query and native:
                 similarities = native.cosines(query, [r["vector"] for r in batch])
@@ -216,6 +221,8 @@ def top_k(
         # Narrow filters, expiration or deletion may exhaust an ANN shortlist.
         rows = db.execute(f"{sql} WHERE {where}", args)
         best = heapq.nlargest(limit, candidates(rows))
+    if ids_only:
+        return [entry[2] for entry in best]
     result = []
     for start in range(0, len(best), 256):
         chunk = best[start : start + 256]
@@ -224,7 +231,9 @@ def top_k(
         current = intelligence.CURRENT if history else "1"
         params = [now, now, now] if history else []
         rows = db.execute(
-            f"SELECT *,{current} AS is_current FROM memories WHERE id IN ({marks})",
+            f"""SELECT id,text,modality,observed,x,y,z,frame,episode,metadata,fact,
+                confidence,importance,pinned,hits,space,cold,size,stage,source,base,touched,
+                {current} AS is_current FROM memories WHERE id IN ({marks})""",
             [*params, *(entry[2] for entry in chunk)],
         )
         by_id = {r["id"]: r for r in rows}

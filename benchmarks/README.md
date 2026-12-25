@@ -88,3 +88,42 @@ Collect the six logs in a single directory and run `python -m benchmarks.board_r
 Run one endurance log per board and duration with a fresh directory for each release. Use the vendor's monotonic wear indicator in its own units. Have the vendor collector refresh a single integer file atomically at least once per checkpoint. Set the limit for that medium and workload. Add `--wear-counter /path/to/counter --max-wear-delta N` to each run and verify all six logs with `python -m benchmarks.board_reports reports --require-wear`. A missing, decreasing or excessive sample fails the gate. Host writes and file size do not measure physical wear.
 
 For an independent restart check, use a new disposable database on an isolated board. Record the JSON lines from `riemanndb-durability write trial.db --board raspberry-pi` on a separate host. After the lab's power test, copy only the last complete receipt to last.json. Run `riemanndb-durability verify trial.db --board raspberry-pi --receipt last.json` on the same board. Keep the controller log and the receipt alongside the result. A changed boot ID cannot establish the cause of a restart.
+
+## Vector latency and board validation
+
+Install the SDK and native extension from the same checkout. NumPy is required
+only for these two vector experiments. Use Python 3.12 and NumPy 1.26.4 to
+reproduce the workload. Both scripts emit JSON and exit 3 on a missed target.
+
+```sh
+python -m pip install . ./native numpy==1.26.4
+python -m benchmarks.latency_gate
+python -m benchmarks.million_ann --rows 1000000 --dim 16 --queries 100 --ef 512
+```
+
+For a built index, use `db.search(vector=q, approximate=True, ef_search=32,
+reinforce=False)` for full results or `db.search_ids(vector=q, approximate=True)`
+for ranked integer IDs without reinforcement. The latter accepts the same
+filters as search except reinforce. It defaults to exact search and uses ef=32
+when approximate. Full search retains ef=512 for compatibility. Set ef at least
+as high as limit or the query falls back to scanning. Select a larger ef when
+quality matters. SQL filters, history, newer observations and expiry still apply.
+
+The latency gate measures 10k clustered 128D unit vectors, ten warmups and 200
+serial in-memory Top-10 queries. At ef=32 it requires full-result P95 under
+1 ms, ID throughput over 2k/s and both recalls at least 95%. Measure on the
+target machine. The separate million-row test isolates the native graph on
+uniform unit vectors, with streaming exact cosine ground truth and a 95%
+Recall@10 threshold. It excludes SQLite, decay and application-level filters.
+Do not extrapolate these two experiments to a million 128D database records.
+
+On a physical Jetson with tegrastats on PATH, use a new output directory:
+
+```sh
+python -m benchmarks.jetson_power ./jetson-24h --seconds 86400 > jetson-summary.json
+```
+
+Keep power.log and endurance.jsonl together with the summary. System RAM and
+input-rail power include other workloads. Sampling is nominally once a second.
+The command requires VDD_IN or POM_5V_IN and at least 90% sample coverage.
+It does not establish storage wear or power-cut durability.
