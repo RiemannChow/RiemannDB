@@ -16,6 +16,9 @@ from .metrics import page_metrics, prometheus
 
 def _parser():
     parser = argparse.ArgumentParser(prog="riemanndb-admin", description=__doc__)
+    parser.add_argument(
+        "--audit", action="store_true", help="write JSON audit events to stderr"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     for cmd, help_text in (
         ("diagnose", "read-only health and space alerts"),
@@ -162,14 +165,34 @@ def main(argv=None):
     args = parser.parse_args(argv)
     if args.command == "status" and args.warn_at is not None and not 0 < args.warn_at <= 1:
         parser.error("--warn-at must be in (0,1]")
+
+    def audit(stage, status=None):
+        if args.audit:
+            print(
+                json.dumps(
+                    {
+                        "event": "riemanndb.admin",
+                        "time": time.time(),
+                        "command": args.command,
+                        "stage": stage,
+                        "status": status,
+                    }
+                ),
+                file=sys.stderr,
+                flush=True,
+            )
+
+    audit("start")
     try:
         report, code = _run(args)
     except Exception as error:  # noqa: BLE001 - redact paths, values and SQL at CLI boundary
+        audit("finish", 1)
         print(
             json.dumps({"ok": False, "command": args.command, "error": type(error).__name__}),
             file=sys.stderr,
         )
         return 1
+    audit("finish", code)
     if isinstance(report, str):
         sys.stdout.write(report)
     else:

@@ -12,10 +12,17 @@ license = {file = "LICENSE"}
 dependencies = []
 
 [project.optional-dependencies]
+native = ["riemanndb-native==2.0.0"]
+agent = ["mcp>=1.9,<2"]
+vision = ["torch", "transformers>=4.51,<5", "Pillow"]
+sentence = ["sentence-transformers>=3"]
+speech = ["faster-whisper>=1"]
+runtime = ["onnxruntime>=1.18"]
 transport = ["cryptography>=43"]
 encryption = ["sqlcipher3>=0.6.5,<0.7"]
 
 [project.scripts]
+riemanndb-mcp = "riemanndb.agent:main"
 riemanndb-durability = "riemanndb.durability:main"
 riemanndb-endurance = "riemanndb.endurance:main"
 riemanndb-acceptance = "riemanndb.acceptance:main"
