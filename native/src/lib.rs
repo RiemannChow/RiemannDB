@@ -189,10 +189,38 @@ impl Hnsw {
     }
 }
 
+/// Normalize a batch using the same hypot denominators as the Python codec.
+#[pyfunction]
+fn pack_batch<'py>(
+    py: Python<'py>,
+    rows: Vec<Vec<f64>>,
+    norms: Vec<f64>,
+) -> PyResult<Vec<Bound<'py, PyBytes>>> {
+    if rows.len() != norms.len() {
+        return Err(PyValueError::new_err("batch length mismatch"));
+    }
+    rows.iter()
+        .zip(norms)
+        .map(|(v, n)| {
+            dimensions(v.len())?;
+            if !n.is_finite() || n <= 0. {
+                return Err(PyValueError::new_err("invalid norm"));
+            }
+            PyBytes::new_with(py, 4 * v.len(), |out| {
+                for (slot, x) in out.chunks_exact_mut(4).zip(v) {
+                    slot.copy_from_slice(&((*x / n) as f32).to_le_bytes());
+                }
+                Ok(())
+            })
+        })
+        .collect()
+}
+
 #[pymodule]
 fn riemanndb_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     m.add_class::<Hnsw>()?;
+    m.add_function(wrap_pyfunction!(pack_batch, m)?)?;
     m.add_function(wrap_pyfunction!(rank_batch, m)?)?;
     m.add_function(wrap_pyfunction!(cosines, m)?)?;
     Ok(())
