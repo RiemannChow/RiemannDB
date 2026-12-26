@@ -177,7 +177,9 @@ impl Graph {
             let mut seed = self.descend(&vector, top + 1);
             let common = top.min(self.nodes[self.entry].links.len() - 1);
             for layer in (0..=common).rev() {
-                let candidates = self.layer(&vector, seed, layer, EF_BUILD);
+                // Preserve construction quality once the working set outgrows a small device.
+                let breadth = if idx >= 16384 { 128 } else { EF_BUILD };
+                let candidates = self.layer(&vector, seed, layer, breadth);
                 seed = candidates[0].1;
                 // Keep diverse links so clusters retain routes to other regions.
                 for candidate in candidates {
@@ -296,8 +298,16 @@ impl Graph {
             return Vec::new();
         }
         let start = self.descend(q, 1);
-        self.layer(q, start, 0, ef)
+        // Explore more nodes on large high-recall requests without increasing
+        // the SQL parameter count or changing the requested shortlist size.
+        let breadth = if self.nodes.len() >= 100_000 && (512..=768).contains(&ef) {
+            ef * 5
+        } else {
+            ef
+        };
+        self.layer(q, start, 0, breadth)
             .into_iter()
+            .take(ef)
             .map(|h| self.nodes[h.1].id)
             .collect()
     }

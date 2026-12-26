@@ -846,8 +846,8 @@ class MemoryDB:
             return None
         self._dimensions("default", dim, create=True)
         pack = getattr(self._native, "pack_batch", None)
-        if pack and all(type(x) in (float, int) for item in batch for x in item["vector"]):
-            vectors = [item["vector"] for item in batch]
+        if pack:
+            vectors = [tuple(map(float, item["vector"])) for item in batch]
             blobs = pack(vectors, [math.hypot(*v) for v in vectors])
         else:
             blobs = [codec.pack(codec.normalize(item["vector"])) for item in batch]
@@ -881,14 +881,18 @@ class MemoryDB:
         ]
         if len(keys) != len(rows):
             raise RuntimeError("unexpected batch size")
-        db.executemany(
-            "INSERT INTO words(rowid,body) VALUES(?,?)",
-            ((key, codec.tokens(row[0])) for key, row in zip(keys, rows)),
-        )
-        db.executemany(
-            "INSERT INTO content_checks VALUES(?,?)",
-            ((key, codec.content_digest("{}", row[6])) for key, row in zip(keys, rows)),
-        )
+        # FTS5 flushes pending rows at statement boundaries. Insert whole
+        # blocks while remaining below SQLite's legacy parameter limit.
+        for offset in range(0, len(keys), 400):
+            group = keys[offset : offset + 400]
+            marks = ",".join(["(?,?)"] * len(group))
+            words = []
+            checks = []
+            for key, row in zip(group, rows[offset : offset + 400]):
+                words.extend((key, codec.tokens(row[0])))
+                checks.extend((key, codec.content_digest("{}", row[6])))
+            db.execute(f"INSERT INTO words(rowid,body) VALUES {marks}", words)
+            db.execute(f"INSERT INTO content_checks VALUES {marks}", checks)
         retention.maintain(
             db, self.policy, now, writing=keys[-1], defer=self._worker is not None
         )
