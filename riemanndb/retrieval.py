@@ -158,6 +158,7 @@ class ScanCache:
     def __init__(self):
         self.key = None
         self.buffer = None
+        self.pending = None
 
     def get(self, db, native, space, dim, now, episode):
         key = (
@@ -169,6 +170,9 @@ class ScanCache:
         )
         if self.key == key and self.start <= now < self.deadline:
             return self.buffer
+        if self.pending != key:
+            self.pending = key
+            return None
         self.buffer = None
         self.key = None
         self.start = now
@@ -223,6 +227,7 @@ def top_k(
     ef_search: int,
     ids_only: bool = False,
     scan=None,
+    shortlist=False,
 ) -> list[tuple[sqlite3.Row, float | None]] | list[int]:
     """Rank lightweight rows, fetching descriptions and metadata only for the winners."""
     fields = "id,observed,base,touched"
@@ -267,7 +272,19 @@ def top_k(
         rows = db.execute(plan, [*ids, *args, index.cutoff, *args])
         best = heapq.nlargest(limit, candidates(rows))
     if scan is not None:
-        best = scan.rank(query, now, policy.half_life_s, min(limit, 16384))
+        args_rank = (query, now, policy.half_life_s, min(limit, 16384))
+        if (
+            shortlist
+            and index
+            and index.count > ef_search
+            and limit <= ef_search
+            and hasattr(native, "SCAN_SHORTLIST")
+        ):
+            best = scan.rank(
+                *args_rank, (index.graph.candidates(query, ef_search), index.cutoff)
+            )
+        else:
+            best = scan.rank(*args_rank)
     elif len(best) < limit:
         # Narrow filters, expiration or deletion may exhaust an ANN shortlist.
         rows = db.execute(f"{sql} WHERE {where}", args)
