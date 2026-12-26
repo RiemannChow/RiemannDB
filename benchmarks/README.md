@@ -127,3 +127,28 @@ Keep power.log and endurance.jsonl together with the summary. System RAM and
 input-rail power include other workloads. Sampling is nominally once a second.
 The command requires VDD_IN or POM_5V_IN and at least 90% sample coverage.
 It does not establish storage wear or power-cut durability.
+
+### Performance series
+
+Build the Python package and its matching Rust extension from this checkout.
+Use a dedicated directory on the target storage device for measurements.
+
+- Run `python -m benchmarks.million_database` for 1,000,000 file-backed
+  memories, 128 dimensions and 100 complete Top-10 queries per setting.
+  The deterministic 32-cluster fixture uses a fixed clock, no reinforcement
+  and a streaming exhaustive NumPy reference. Budget several GiB of RAM and
+  scratch space. Exit 3 means the ef=768 result missed 95% recall.
+- Run `python -m benchmarks.concurrent_vectors --readers 4 --operations 100`
+  for a temporary WAL database with independent connections. Each reader
+  performs exact searches on two-dimensional data. One writer commits eight
+  rows per operation. The run checks the final count and integrity. Wall time
+  includes the slowest worker. WAL is local to this experiment.
+- The plain caption/vector batch path groups FTS and checksum writes. A
+  persisted Policy with cold_after_s=0 opts into lossy int8 storage. Default
+  vectors remain float32. Re-evaluate recall before using this option.
+- Repeated read-only ranking on stable, small spaces can allocate a native
+  scan buffer (up to 8 MiB for vector data and ranking fields per connection,
+  plus temporary Python objects). Explicit index limits disable this path.
+  The buffer is rebuilt after writes or expiry. Broad or complex filters
+  retain SQL evaluation. A bounded episode filter may use exact scoring
+  instead of ANN. Benchmark warm and cold queries separately.
