@@ -17,3 +17,11 @@ class BatchTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 db.remember_many(batch + [{"text": "bad", "vector": [0, 0]}])
             self.assertEqual(db.stats(), ref.stats())
+
+    def test_immediate_cold(self):
+        from riemanndb import Policy
+
+        with MemoryDB(":memory:", policy=Policy(cold_after_s=0)) as db:
+            keys = db.remember_many([{"text": "frame", "vector": [1.0, i]} for i in range(20)])
+            self.assertTrue(all(db.get(key).cold for key in keys))
+            db.check_integrity()

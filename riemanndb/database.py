@@ -805,7 +805,6 @@ class MemoryDB:
         if any(
             age == 0
             for age in (
-                self.policy.cold_after_s,
                 self.policy.warm_after_s,
                 self.policy.archive_after_s,
             )
@@ -818,6 +817,7 @@ class MemoryDB:
             for item in batch
         ):
             return None
+        cold = self.policy.cold_after_s == 0 and self._worker is None
         dim = len(batch[0]["vector"])
         if not 1 <= dim <= 16384 or len(batch) * dim > 2_000_000:
             return None
@@ -852,12 +852,28 @@ class MemoryDB:
         else:
             blobs = [codec.pack(codec.normalize(item["vector"])) for item in batch]
         for item, size, blob in zip(batch, sizes, blobs):
-            rows.append((item["text"], now, item.get("episode"), now, base, expiry, blob, size))
+            if cold:
+                blob = codec.quantize(blob)
+                size -= 3 * dim
+            rows.append(
+                (
+                    item["text"],
+                    now,
+                    item.get("episode"),
+                    now,
+                    base,
+                    expiry,
+                    blob,
+                    size,
+                    cold,
+                    2 if cold else 0,
+                )
+            )
         prev = db.execute("SELECT coalesce(max(id),0) FROM memories").fetchone()[0]
         db.executemany(
             """INSERT INTO memories
-            (text,modality,observed,frame,episode,metadata,active,confidence,importance,pinned,touched,base,expires,space,vector,size,source)
-            VALUES (?,'text',?,'map',?,'{}',1,1,0.5,0,?,?,?,'default',?,?,'default')""",
+            (text,modality,observed,frame,episode,metadata,active,confidence,importance,pinned,touched,base,expires,space,vector,size,source,cold,stage)
+            VALUES (?,'text',?,'map',?,'{}',1,1,0.5,0,?,?,?,'default',?,?,'default',?,?)""",
             rows,
         )
         keys = [
