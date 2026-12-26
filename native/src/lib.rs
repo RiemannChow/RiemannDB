@@ -216,9 +216,82 @@ fn pack_batch<'py>(
         .collect()
 }
 
+/// Immutable scan buffer for bounded, read-mostly spaces.
+#[pyclass]
+struct Scan {
+    dim: usize,
+    values: Vec<f32>,
+    rows: Vec<(i64, f64, f64, f64, f64)>,
+}
+
+#[pymethods]
+impl Scan {
+    #[new]
+    fn new(dim: usize, rows: Vec<InputRow<'_>>) -> PyResult<Self> {
+        dimensions(dim)?;
+        let mut data = Self {
+            dim,
+            values: Vec::with_capacity(rows.len() * dim),
+            rows: Vec::with_capacity(rows.len()),
+        };
+        for (id, t, b, u, blob) in rows {
+            let mut norm = 0.;
+            decode(blob.as_bytes(), dim, |_, x| {
+                norm += x * x;
+                data.values.push(x as f32);
+            })
+            .map_err(PyValueError::new_err)?;
+            if !norm.is_finite() || norm == 0. {
+                return Err(PyValueError::new_err("invalid norm"));
+            }
+            data.rows.push((id, t, b, u, norm.sqrt()));
+        }
+        Ok(data)
+    }
+
+    fn rank(
+        &self,
+        py: Python<'_>,
+        query: Vec<f64>,
+        now: f64,
+        half_life: f64,
+        k: usize,
+    ) -> PyResult<Vec<RankedRow>> {
+        if query.len() != self.dim {
+            return Err(PyValueError::new_err("wrong dimension"));
+        }
+        Ok(py.detach(|| {
+            let mut best: Vec<_> = self
+                .rows
+                .iter()
+                .zip(self.values.chunks_exact(self.dim))
+                .map(|(&(id, t, b, u, norm), v)| {
+                    let dot = query
+                        .iter()
+                        .zip(v)
+                        .fold(0., |s, (q, x)| s + q * f64::from(*x));
+                    let sim = (dot / norm).clamp(-1., 1.);
+                    let strength = b * (-(now - u).max(0.) / half_life).exp2();
+                    (0.8 * (sim + 1.) / 2. + 0.2 * strength, t, id, sim)
+                })
+                .collect();
+            let cmp = |a: &RankedRow, b: &RankedRow| {
+                b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal)
+            };
+            if k < best.len() {
+                best.select_nth_unstable_by(k, cmp);
+                best.truncate(k);
+            }
+            best.sort_unstable_by(cmp);
+            best
+        }))
+    }
+}
+
 #[pymodule]
 fn riemanndb_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    m.add_class::<Scan>()?;
     m.add_class::<Hnsw>()?;
     m.add_function(wrap_pyfunction!(pack_batch, m)?)?;
     m.add_function(wrap_pyfunction!(rank_batch, m)?)?;
