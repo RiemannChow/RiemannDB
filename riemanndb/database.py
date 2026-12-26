@@ -1206,14 +1206,14 @@ class MemoryDB:
             scan = None
             if (
                 query
-                and not approximate
+                and (not approximate or episode is not None)
                 and not reinforce
                 and not history
-                and all(v is None for v in (text, near, since, until, episode, modality, fact))
+                and all(v is None for v in (text, near, since, until, modality, fact))
                 and self.limits.index_bytes is None
                 and hasattr(self._native, "Scan")
             ):
-                scan = self._scan.get(db, self._native, space, len(query), now)
+                scan = self._scan.get(db, self._native, space, len(query), now, episode)
             winners = retrieval.top_k(
                 db,
                 scan=scan,

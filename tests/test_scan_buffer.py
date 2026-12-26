@@ -26,3 +26,10 @@ class ScanBufferTests(unittest.TestCase):
                 self.assertEqual(ids(), [])
                 t[0] = 100
                 self.assertEqual(ids(), [b])
+
+    def test_episodes_are_isolated(self):
+        with MemoryDB(":memory:") as db:
+            a = db.remember("a", episode="a", vector=[1, 0])
+            b = db.remember("b", episode="b", vector=[0, 1])
+            for episode, expected in [("a", [a]), ("b", [b]), ("gone", [])]:
+                self.assertEqual(db.search_ids(vector=[1, 0], episode=episode), expected)

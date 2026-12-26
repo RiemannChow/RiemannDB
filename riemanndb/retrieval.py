@@ -159,8 +159,14 @@ class ScanCache:
         self.key = None
         self.buffer = None
 
-    def get(self, db, native, space, dim, now):
-        key = (space, dim, db.total_changes, db.execute("PRAGMA data_version").fetchone()[0])
+    def get(self, db, native, space, dim, now, episode):
+        key = (
+            space,
+            episode,
+            dim,
+            db.total_changes,
+            db.execute("PRAGMA data_version").fetchone()[0],
+        )
         if self.key == key and self.start <= now < self.deadline:
             return self.buffer
         self.buffer = None
@@ -168,16 +174,18 @@ class ScanCache:
         self.start = now
         self.deadline = math.inf
         cap = min(16384, 8 * 1024 * 1024 // (4 * dim + 48))
+        where = "space=?" if episode is None else "space=? AND episode=?"
+        params = (space,) if episode is None else (space, episode)
         if db.execute(
-            "SELECT 1 FROM memories WHERE space=? LIMIT 1 OFFSET ?", (space, cap)
+            f"SELECT 1 FROM memories WHERE {where} LIMIT 1 OFFSET ?", (*params, cap)
         ).fetchone():
             self.key = key
             return None
         rows = []
         for row in db.execute(
-            """SELECT id,observed,base,touched,vector,expires,modality
-                FROM memories WHERE space=? AND active=1""",
-            (space,),
+            f"""SELECT id,observed,base,touched,vector,expires,modality
+                FROM memories WHERE {where} AND active=1 ORDER BY id""",
+            params,
         ):
             if row[6] == "claim":
                 self.key = key
@@ -247,7 +255,7 @@ def top_k(
                 yield score(strength, similarity), row["observed"], row["id"], similarity
 
     best = []
-    if index and index.count > ef_search and limit <= ef_search:
+    if scan is None and index and index.count > ef_search and limit <= ef_search:
         # AUTOINCREMENT means later inserts have strictly larger IDs. Recheck
         # all predicates on the graph candidates AND score every newer row.
         ids = index.graph.candidates(query, ef_search)
