@@ -1,4 +1,5 @@
 import unittest
+
 from riemanndb import MemoryDB
 
 
