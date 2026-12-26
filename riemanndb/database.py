@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 import time
 from collections.abc import Callable, Iterable
@@ -776,6 +777,9 @@ class MemoryDB:
         """Commit a batch with a common ingestion time or roll back every write."""
         with self._transaction(admit=True) as db:
             now = self._before_write(db)
+            bulk = self._bulk_vectors(db, now, observations)
+            if bulk is not None:
+                return bulk
             keys = [
                 self._insert(db, now, None, None, **observation) for observation in observations
             ]
@@ -787,6 +791,90 @@ class MemoryDB:
                 ).fetchone()[0] != len(chunk):
                     raise retention.CapacityError("batch displaced an earlier observation")
             return keys
+
+    def _bulk_vectors(self, db, now, batch):
+        """Batch plain caption/vector writes only when no eviction can be needed."""
+        if type(batch) not in (list, tuple) or not 2 <= len(batch) <= 4096:
+            return None
+        if any(
+            age == 0
+            for age in (
+                self.policy.cold_after_s,
+                self.policy.warm_after_s,
+                self.policy.archive_after_s,
+            )
+        ):
+            return None
+        if not all(
+            type(item) is dict
+            and {"text", "vector"} <= item.keys() <= {"text", "episode", "vector"}
+            and type(item["vector"]) in (list, tuple)
+            for item in batch
+        ):
+            return None
+        dim = len(batch[0]["vector"])
+        if not 1 <= dim <= 16384 or len(batch) * dim > 2_000_000:
+            return None
+        base = priority(0.5, 1, 0)
+        expiry = self.policy.expiry(base, now, False)
+        rows = []
+        sizes = []
+        for item in batch:
+            text = _name(item["text"], "text")
+            episode = item.get("episode")
+            if episode is not None:
+                _name(episode, "episode")
+            if len(item["vector"]) != dim:
+                return None
+            sizes.append(
+                128
+                + len(text.encode())
+                + len((episode or "").encode())
+                + len(b"textmap{}default")
+                + dim * 4
+            )
+        if (
+            db.execute("SELECT used FROM config").fetchone()[0] + sum(sizes)
+            > self.policy.budget_bytes
+        ):
+            return None
+        self._dimensions("default", dim, create=True)
+        pack = getattr(self._native, "pack_batch", None)
+        if pack:
+            vectors = [tuple(map(float, item["vector"])) for item in batch]
+            blobs = pack(vectors, [math.hypot(*v) for v in vectors])
+        else:
+            blobs = [codec.pack(codec.normalize(item["vector"])) for item in batch]
+        for item, size, blob in zip(batch, sizes, blobs):
+            rows.append((item["text"], now, item.get("episode"), now, base, expiry, blob, size))
+        prev = db.execute("SELECT coalesce(max(id),0) FROM memories").fetchone()[0]
+        db.executemany(
+            """INSERT INTO memories
+            (text,modality,observed,frame,episode,metadata,active,confidence,importance,pinned,touched,base,expires,space,vector,size,source)
+            VALUES (?,'text',?,'map',?,'{}',1,1,0.5,0,?,?,?,'default',?,?,'default')""",
+            rows,
+        )
+        keys = [
+            r[0] for r in db.execute("SELECT id FROM memories WHERE id>? ORDER BY id", (prev,))
+        ]
+        if len(keys) != len(rows):
+            raise RuntimeError("unexpected batch size")
+        # FTS5 flushes pending rows at statement boundaries. Insert whole
+        # blocks while remaining below SQLite's legacy parameter limit.
+        for offset in range(0, len(keys), 400):
+            group = keys[offset : offset + 400]
+            marks = ",".join(["(?,?)"] * len(group))
+            words = []
+            checks = []
+            for key, row in zip(group, rows[offset : offset + 400]):
+                words.extend((key, codec.tokens(row[0])))
+                checks.extend((key, codec.content_digest("{}", row[6])))
+            db.execute(f"INSERT INTO words(rowid,body) VALUES {marks}", words)
+            db.execute(f"INSERT INTO content_checks VALUES {marks}", checks)
+        retention.maintain(
+            db, self.policy, now, writing=keys[-1], defer=self._worker is not None
+        )
+        return keys
 
     def _insert(
         self,
