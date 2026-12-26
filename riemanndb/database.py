@@ -1206,7 +1206,7 @@ class MemoryDB:
             scan = None
             if (
                 query
-                and (not approximate or episode is not None)
+                and (not approximate or episode is not None or ids_only)
                 and not reinforce
                 and not history
                 and all(v is None for v in (text, near, since, until, modality, fact))
@@ -1217,6 +1217,7 @@ class MemoryDB:
             winners = retrieval.top_k(
                 db,
                 scan=scan,
+                shortlist=episode is None,
                 where=" AND ".join(clauses),
                 history=history,
                 args=args,

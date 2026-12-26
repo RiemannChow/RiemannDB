@@ -249,6 +249,7 @@ impl Scan {
         Ok(data)
     }
 
+    #[pyo3(signature = (query, now, half_life, k, shortlist=None))]
     fn rank(
         &self,
         py: Python<'_>,
@@ -256,16 +257,30 @@ impl Scan {
         now: f64,
         half_life: f64,
         k: usize,
+        shortlist: Option<(Vec<i64>, i64)>,
     ) -> PyResult<Vec<RankedRow>> {
         if query.len() != self.dim {
             return Err(PyValueError::new_err("wrong dimension"));
         }
         Ok(py.detach(|| {
-            let mut best: Vec<_> = self
-                .rows
-                .iter()
-                .zip(self.values.chunks_exact(self.dim))
-                .map(|(&(id, t, b, u, norm), v)| {
+            let mut indexes = Vec::new();
+            if let Some((ids, cutoff)) = shortlist {
+                for id in ids {
+                    if let Ok(i) = self.rows.binary_search_by_key(&id, |r| r.0) {
+                        indexes.push(i);
+                    }
+                }
+                indexes.extend(self.rows.partition_point(|r| r.0 <= cutoff)..self.rows.len());
+            }
+            if indexes.len() < k {
+                indexes.clear();
+                indexes.extend(0..self.rows.len());
+            }
+            let mut best: Vec<_> = indexes
+                .into_iter()
+                .map(|i| {
+                    let (id, t, b, u, norm) = self.rows[i];
+                    let v = &self.values[i * self.dim..(i + 1) * self.dim];
                     let dot = query
                         .iter()
                         .zip(v)
@@ -291,6 +306,7 @@ impl Scan {
 #[pymodule]
 fn riemanndb_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    m.add("SCAN_SHORTLIST", true)?;
     m.add_class::<Scan>()?;
     m.add_class::<Hnsw>()?;
     m.add_function(wrap_pyfunction!(pack_batch, m)?)?;
