@@ -114,18 +114,25 @@ def build(
         "SELECT id,vector FROM memories NOT INDEXED WHERE space=? AND id<=? ORDER BY id",
         (space, cutoff),
     )
+    chunks = None
+    if load:
+        chunks = db.execute(
+            "SELECT seq,links FROM graph_chunks WHERE space=? ORDER BY seq", (space,)
+        )
+    # Avoid wrapping every vector in sqlite3.Row on drivers with cursor factories.
+    tuples = hasattr(rows, "row_factory")
+    if tuples:
+        rows.row_factory = None
     offset = seq = 0
     while batch := rows.fetchmany(128):
-        pairs = [(r[0], r[1]) for r in batch]
+        pairs = batch if tuples else [(r[0], r[1]) for r in batch]
         if load:
             if offset + len(batch) > count:
                 raise ValueError("invalid vector index count")
-            entry = db.execute(
-                "SELECT links FROM graph_chunks WHERE space=? AND seq=?", (space, seq)
-            ).fetchone()
-            if not entry:
+            entry = chunks.fetchone()
+            if not entry or entry[0] != seq:
                 raise ValueError("incomplete vector index")
-            links = entry[0]
+            links = entry[1]
             graph.restore_chunk(pairs, links)
             topology.update(links)
         else:
@@ -143,7 +150,7 @@ def build(
             topology.update(links)
     digest.update(topology.digest())
     if load:
-        if offset != count or digest.digest() != expected:
+        if chunks.fetchone() or offset != count or digest.digest() != expected:
             raise ValueError("stale or damaged vector index; rebuild it")
         graph.finish_restore()
     topology = hashlib.sha256()
