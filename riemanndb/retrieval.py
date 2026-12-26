@@ -152,6 +152,46 @@ def build(
     return Index(graph, cutoff, count, reserved)
 
 
+class ScanCache:
+    """One immutable, bounded scan per connection. Never cache claim visibility."""
+
+    def __init__(self):
+        self.key = None
+        self.buffer = None
+
+    def get(self, db, native, space, dim, now):
+        key = (space, dim, db.total_changes, db.execute("PRAGMA data_version").fetchone()[0])
+        if self.key == key and self.start <= now < self.deadline:
+            return self.buffer
+        self.buffer = None
+        self.key = None
+        self.start = now
+        self.deadline = math.inf
+        cap = min(16384, 8 * 1024 * 1024 // (4 * dim + 48))
+        if db.execute(
+            "SELECT 1 FROM memories WHERE space=? LIMIT 1 OFFSET ?", (space, cap)
+        ).fetchone():
+            self.key = key
+            return None
+        rows = []
+        for row in db.execute(
+            """SELECT id,observed,base,touched,vector,expires,modality
+                FROM memories WHERE space=? AND active=1""",
+            (space,),
+        ):
+            if row[6] == "claim":
+                self.key = key
+                return None
+            if row[5] is not None:
+                if row[5] <= now:
+                    continue
+                self.deadline = min(self.deadline, row[5])
+            rows.append(row[:5])
+        self.buffer = native.Scan(dim, rows)
+        self.key = key
+        return self.buffer
+
+
 def score(strength: float, similarity: float | None) -> float:
     if similarity is None:
         return strength
@@ -174,6 +214,7 @@ def top_k(
     index: Index | None,
     ef_search: int,
     ids_only: bool = False,
+    scan=None,
 ) -> list[tuple[sqlite3.Row, float | None]] | list[int]:
     """Rank lightweight rows, fetching descriptions and metadata only for the winners."""
     fields = "id,observed,base,touched"
@@ -217,7 +258,9 @@ def top_k(
         )
         rows = db.execute(plan, [*ids, *args, index.cutoff, *args])
         best = heapq.nlargest(limit, candidates(rows))
-    if len(best) < limit:
+    if scan is not None:
+        best = scan.rank(query, now, policy.half_life_s, min(limit, 16384))
+    elif len(best) < limit:
         # Narrow filters, expiration or deletion may exhaust an ANN shortlist.
         rows = db.execute(f"{sql} WHERE {where}", args)
         best = heapq.nlargest(limit, candidates(rows))

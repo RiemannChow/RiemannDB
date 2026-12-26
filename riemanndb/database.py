@@ -66,6 +66,7 @@ class MemoryDB:
         if type(auto_migrate) is not bool:
             raise TypeError("auto_migrate must be a bool")
         self._native = retrieval.select_backend(backend)
+        self._scan = retrieval.ScanCache()
         self._timings: dict[str, telemetry.Timing] = {}
         self._indexes: dict[str, retrieval.Index] = {}
         self._worker: MaintenanceWorker | None = None
@@ -170,6 +171,7 @@ class MemoryDB:
             self.stop_maintenance()
         finally:
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
             self._key = None
             self._db.close()
 
@@ -195,6 +197,7 @@ class MemoryDB:
             count = sync.retire(db, peer)
         if count:
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
         return count
 
     @telemetry.measured
@@ -220,6 +223,7 @@ class MemoryDB:
             result = sync.apply(self, db, packet, peer, secret)
         if result.removed:
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
         return result
 
     def feed_state(self) -> dict:
@@ -335,6 +339,7 @@ class MemoryDB:
             result = sync.apply_entries(self, db, peer, after, entries, low, binary=payload)
         if result.removed:
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
         return result
 
     def start_maintenance(self, *, interval_s: float = 60, batch_size: int = 64) -> None:
@@ -615,6 +620,7 @@ class MemoryDB:
             )
         if count and action == "purge":
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
         return count
 
     def set_source_trust(self, source: str, trust: float) -> None:
@@ -1197,8 +1203,20 @@ class MemoryDB:
             index = self._indexes.get(space) if approximate else None
             if approximate and index is None:
                 raise RuntimeError("call build_vector_index(space) before approximate search")
+            scan = None
+            if (
+                query
+                and not approximate
+                and not reinforce
+                and not history
+                and all(v is None for v in (text, near, since, until, episode, modality, fact))
+                and self.limits.index_bytes is None
+                and hasattr(self._native, "Scan")
+            ):
+                scan = self._scan.get(db, self._native, space, len(query), now)
             winners = retrieval.top_k(
                 db,
+                scan=scan,
                 where=" AND ".join(clauses),
                 history=history,
                 args=args,
@@ -1264,6 +1282,7 @@ class MemoryDB:
             count = security.purge(db, key)
         if count:
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
         return count
 
     @telemetry.measured
