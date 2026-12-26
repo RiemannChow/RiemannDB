@@ -207,7 +207,7 @@ fn pack_batch<'py>(
                 return Err(PyValueError::new_err("invalid norm"));
             }
             PyBytes::new_with(py, 4 * v.len(), |out| {
-                for (slot, x) in out.chunks_exact_mut(4).zip(v) {
+                for (slot, x) in out.as_chunks_mut::<4>().0.iter_mut().zip(v) {
                     slot.copy_from_slice(&((*x / n) as f32).to_le_bytes());
                 }
                 Ok(())
