@@ -5,7 +5,36 @@ use std::cmp::{Ordering, Reverse};
 use std::collections::{BinaryHeap, HashSet};
 
 const M: usize = 20;
-const EF_BUILD: usize = 128;
+const EF_BUILD: usize = 64;
+
+// Node indices are dense. Bound the zero-fill cost on large graphs.
+enum Visited {
+    Bits(Vec<u64>),
+    Sparse(HashSet<usize>),
+}
+
+impl Visited {
+    fn new(nodes: usize) -> Self {
+        if nodes <= 2_000_000 {
+            Self::Bits(vec![0; nodes.div_ceil(64)])
+        } else {
+            Self::Sparse(HashSet::new())
+        }
+    }
+
+    fn insert(&mut self, i: usize) -> bool {
+        match self {
+            Self::Sparse(set) => set.insert(i),
+            Self::Bits(bits) => {
+                let word = &mut bits[i / 64];
+                let mask = 1u64 << (i % 64);
+                let fresh = *word & mask == 0;
+                *word |= mask;
+                fresh
+            }
+        }
+    }
+}
 
 struct Node {
     id: i64,
@@ -98,7 +127,8 @@ impl Graph {
 
     fn layer(&self, q: &[f32], entry: usize, layer: usize, ef: usize) -> Vec<Hit> {
         let seed = self.hit(q, entry);
-        let mut seen = HashSet::from([entry]);
+        let mut seen = Visited::new(self.nodes.len());
+        seen.insert(entry);
         let mut frontier = BinaryHeap::from([seed]);
         let mut best = BinaryHeap::from([Reverse(seed)]);
         // Time-ordered trajectories can loop back to their starting point.
@@ -276,6 +306,17 @@ impl Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn visited_handles_word_boundaries() {
+        for n in [130, 2_000_001] {
+            let mut seen = Visited::new(n);
+            for i in [0, 63, 64, n - 1] {
+                assert!(seen.insert(i));
+                assert!(!seen.insert(i));
+            }
+        }
+    }
 
     #[test]
     fn finds_neighbors_across_layers() {
