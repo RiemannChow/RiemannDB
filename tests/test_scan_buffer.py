@@ -33,3 +33,26 @@ class ScanBufferTests(unittest.TestCase):
             b = db.remember("b", episode="b", vector=[0, 1])
             for episode, expected in [("a", [a]), ("b", [b]), ("gone", [])]:
                 self.assertEqual(db.search_ids(vector=[1, 0], episode=episode), expected)
+
+    def test_repeated_full_results_and_tail(self):
+        with MemoryDB(":memory:", clock=lambda: 100) as db:
+            if db.backend != "rust":
+                self.skipTest("requires Rust")
+            db.remember_many(
+                [{"text": "x", "vector": [1, i], "episode": "a"} for i in range(100)]
+            )
+            db.build_vector_index()
+            newest = db.remember("newest", vector=[-1, 0], metadata={"list": [1]}, episode="a")
+            for episode in (None, "a"):
+                for _ in range(4):
+                    options = {
+                        "vector": [-1, 0],
+                        "approximate": True,
+                        "episode": episode,
+                        "ef_search": 32,
+                    }
+                    hits = db.search(**options, reinforce=False)
+                    self.assertEqual(hits[0].id, newest)
+                    self.assertEqual(hits[0].metadata, {"list": [1]})
+                    hits[0].metadata["list"].append(2)
+                    self.assertEqual([h.id for h in hits], db.search_ids(**options))
