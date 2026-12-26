@@ -1210,7 +1210,11 @@ class MemoryDB:
             scan = None
             if (
                 query
-                and (not approximate or episode is not None or ids_only)
+                and (
+                    not approximate
+                    or episode is not None
+                    or hasattr(self._native, "SCAN_SHORTLIST")
+                )
                 and not reinforce
                 and not history
                 and all(v is None for v in (text, near, since, until, modality, fact))
