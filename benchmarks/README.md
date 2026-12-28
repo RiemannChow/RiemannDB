@@ -152,3 +152,21 @@ Use a dedicated directory on the target storage device for measurements.
   The buffer is rebuilt after writes or expiry. Broad or complex filters
   retain SQL evaluation. A bounded episode filter may use exact scoring
   instead of ANN. Benchmark warm and cold queries separately.
+
+## Publish a bilingual performance update
+
+The Pages workflow renders both editions on every main push. PRs only build and
+test. The workflow publishes reviewed captures and never times the shared runner.
+
+For a comparable 10k warm ID report, use the documented Mac environment and the
+release wheel for the measured commit. Save three independent default runs of
+`python -m benchmarks.file_vectors` as separate JSON files under a new
+`benchmarks/results/<directory>/`. Include a README with hardware and methodology.
+Append a record to `benchmarks/pages.json` with the measured commit, directory and
+three file stems. Optional validation seeds use `seed<N>.json` from
+`python -m benchmarks.file_vectors --queries 1000 --seed N`. Keep different
+hardware or workloads separate. Update both methodology paragraphs if needed.
+
+Run `python -m benchmarks.render_pages` and commit the captures, manifest and
+rendered docs together. The last record supplies the headline. The workflow
+checks the summaries against raw timings and hit counts before deployment.

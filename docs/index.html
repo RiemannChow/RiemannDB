@@ -345,18 +345,21 @@ with MemoryDB(":memory:") as db:
 <p>HNSW selects candidates by cosine similarity. The SDK rechecks all filters and scores newer inserts exactly. Final ranking weights normalized similarity at 80% and memory strength at 20%. If too few matches survive, the SDK scans the filtered set. Approximate search can miss important memories. Keep exact mode for complete rankings.</p>
 <p>Budget extra RAM for four bytes per dimension per vector plus graph links. Deleted observations disappear from subsequent queries, but old vectors can remain in each connection’s index. Use <code>drop_vector_index("cam")</code>, rebuild or close to release it. Use <code>build_vector_index("cam", persist=True)</code> to save topology in SQLite. After reopening, <code>load_vector_index("cam")</code> reads vectors and validates the graph. A missing cache raises LookupError. Deleting or quantizing indexed vectors or damaging the graph raises ValueError on load. Rebuild or query exactly. Use <code>drop_vector_index("cam", persistent=True)</code> to remove the saved cache too.</p>
 <h3 id="benchmarks">Benchmarks</h3>
-<p>At <code>ef_search=128</code>, the main baseline delivered <strong>4,905 QPS</strong> and the <a href="https://github.com/RiemannChow/RiemannDB/pull/37">PR #37</a> experiment delivered <strong>11,427 QPS</strong>. Both recovered every reference neighbor in these queries. Select a revision to inspect the raw runs.</p>
+<!-- benchmark:start -->
+<p>The latest measurement for <a href="https://github.com/RiemannChow/RiemannDB/commit/2477354">2477354</a> reached <strong>11,427 QPS</strong> with <strong>100.00% Recall@10</strong> at ef=128. Full objects at ef=32 reached 2,037 QPS. Select a commit in the table for raw data.</p>
 <div class="bench-scroll" tabindex="0" role="region" aria-label="Benchmarks">
-<table><thead><tr><th>Revision</th><th>ef</th><th>QPS</th><th>P95 (ms)</th><th>Recall@10</th></tr></thead>
+<table><thead><tr><th>Commit</th><th>ef</th><th>QPS</th><th>P95 (ms)</th><th>Recall@10</th></tr></thead>
 <tbody>
-<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/dabf3e49e5ebe97f9a00d9369e20f16b927162bb/benchmarks/results/ann-ids/">main</a></td><td>32</td><td>7,929</td><td>0.141</td><td>98.95%</td></tr>
-<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/dabf3e49e5ebe97f9a00d9369e20f16b927162bb/benchmarks/results/ann-ids/">main</a></td><td>128</td><td>4,905</td><td>0.238</td><td>100.00%</td></tr>
-<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/40c016557bedc5fa20f101325e43b0179f4535f3/benchmarks/results/clustered-ann/">PR #37</a></td><td>32</td><td>11,895</td><td>0.103</td><td>100.00%</td></tr>
-<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/40c016557bedc5fa20f101325e43b0179f4535f3/benchmarks/results/clustered-ann/">PR #37</a></td><td>128</td><td>11,427</td><td>0.124</td><td>100.00%</td></tr>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/main/benchmarks/results/ann-ids/">dabf3e4</a></td><td>32</td><td>7,929</td><td>0.141</td><td>98.95%</td></tr>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/main/benchmarks/results/ann-ids/">dabf3e4</a></td><td>128</td><td>4,905</td><td>0.238</td><td>100.00%</td></tr>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/main/benchmarks/results/clustered-ann/">2477354</a></td><td>32</td><td>11,895</td><td>0.103</td><td>100.00%</td></tr>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/main/benchmarks/results/clustered-ann/">2477354</a></td><td>128</td><td>11,427</td><td>0.124</td><td>100.00%</td></tr>
 </tbody></table>
 </div>
+<p>Across 3 additional seeds with 1,000 queries each, ef=128 delivered 10,728–11,598 QPS with a minimum Recall@10 of 100.00%.</p>
+<!-- benchmark:end -->
 <p>One serial client called <code>search_ids</code> without filters on a file database with 10,000 synthetic 128-dimensional vectors in 32 clusters. We used a fixed clock, x86_64 Mac, Python 3.12.2 and a release Rust build. Each column shows the median of three runs with 10 warmups and 200 timed queries each. QPS is the reciprocal of mean latency. Recall@10 uses exact cosine neighbors.</p>
-<p>PR #37 can scan an entire cluster when groups are distinct and memory strengths match. Ambiguous probes fall back to HNSW. Three additional seeds with 1,000 queries each delivered 10,728–11,598 QPS at ef=128 with 100% recall. Warmup includes clustering. Returning full objects yielded 2,037 QPS in the original workload. Retest with your own vectors and hardware.</p>
+<p>Starting with 2477354, queries can scan an entire cluster when groups are distinct and strengths match. Ambiguous probes fall back to HNSW. Warmup includes clustering. Retest with your own vectors and hardware.</p>
 <p>From the selected revision, run these commands with Rust installed. Rebuild the extension whenever you change revisions.</p>
 <pre><code>python -m pip install numpy==1.26.4 ./native
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1

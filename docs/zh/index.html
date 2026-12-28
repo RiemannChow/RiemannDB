@@ -344,18 +344,21 @@ with MemoryDB(":memory:") as db:
 <p>HNSW 用余弦相似度筛选候选，检索时复核所有条件，并对索引建立后写入的向量精确打分。最终排序中，归一化相似度占 80%，记忆强度占 20%。过滤后不足指定条数时，自动执行完整的精确检索。近似模式可能漏掉高强度记忆。需要完整排名时使用精确模式。</p>
 <p>索引独立占用内存，每个向量约占维度数 × 4 字节，另需图结构空间。删除立即影响后续查询，旧向量仍可能留在各连接的索引中。调用 <code>drop_vector_index("cam")</code>、重建或关闭连接可释放索引。使用 <code>build_vector_index("cam", persist=True)</code> 将图结构存入数据库。重新打开后用 <code>load_vector_index("cam")</code> 读取向量并校验图结构。索引缺失抛出 LookupError，旧向量已删除、已量化或图损坏时抛出 ValueError。此时重建或使用精确模式。使用 <code>drop_vector_index("cam", persistent=True)</code> 一并删除持久化副本。</p>
 <h3 id="benchmarks">性能报告</h3>
-<p>以高召回配置 <code>ef_search=128</code> 查询前 10 个 ID，主分支基线为 <strong>4,905 QPS</strong>，<a href="https://github.com/RiemannChow/RiemannDB/pull/37">PR #37</a> 实验版本为 <strong>11,427 QPS</strong>。两者在这组查询中均命中全部参考结果。实验数据单独列出，点击版本查看原始记录。</p>
+<!-- benchmark:start -->
+<p>最近一次记录 <a href="https://github.com/RiemannChow/RiemannDB/commit/2477354">2477354</a> 在 ef=128 时达到 <strong>11,427 QPS</strong>，Recall@10 为 <strong>100.00%</strong>。返回完整记忆对象时，ef=32 的吞吐量为 2,037 QPS。点击表中的提交号查看原始数据。</p>
 <div class="bench-scroll" tabindex="0" role="region" aria-label="性能报告">
-<table><thead><tr><th>版本</th><th>ef</th><th>QPS</th><th>P95 (ms)</th><th>Recall@10</th></tr></thead>
+<table><thead><tr><th>提交</th><th>ef</th><th>QPS</th><th>P95 (ms)</th><th>Recall@10</th></tr></thead>
 <tbody>
-<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/dabf3e49e5ebe97f9a00d9369e20f16b927162bb/benchmarks/results/ann-ids/">main</a></td><td>32</td><td>7,929</td><td>0.141</td><td>98.95%</td></tr>
-<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/dabf3e49e5ebe97f9a00d9369e20f16b927162bb/benchmarks/results/ann-ids/">main</a></td><td>128</td><td>4,905</td><td>0.238</td><td>100.00%</td></tr>
-<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/40c016557bedc5fa20f101325e43b0179f4535f3/benchmarks/results/clustered-ann/">PR #37</a></td><td>32</td><td>11,895</td><td>0.103</td><td>100.00%</td></tr>
-<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/40c016557bedc5fa20f101325e43b0179f4535f3/benchmarks/results/clustered-ann/">PR #37</a></td><td>128</td><td>11,427</td><td>0.124</td><td>100.00%</td></tr>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/main/benchmarks/results/ann-ids/">dabf3e4</a></td><td>32</td><td>7,929</td><td>0.141</td><td>98.95%</td></tr>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/main/benchmarks/results/ann-ids/">dabf3e4</a></td><td>128</td><td>4,905</td><td>0.238</td><td>100.00%</td></tr>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/main/benchmarks/results/clustered-ann/">2477354</a></td><td>32</td><td>11,895</td><td>0.103</td><td>100.00%</td></tr>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/main/benchmarks/results/clustered-ann/">2477354</a></td><td>128</td><td>11,427</td><td>0.124</td><td>100.00%</td></tr>
 </tbody></table>
 </div>
+<p>另用 3 个种子各测 1,000 次，ef=128 时为 10,728–11,598 QPS，最低 Recall@10 为 100.00%。</p>
+<!-- benchmark:end -->
 <p>在 x86_64 Mac 上使用 Python 3.12.2 和 Rust 发布构建，向文件数据库写入 1 万条 128 维合成向量，分为 32 簇。单客户端串行调用 <code>search_ids</code>，无过滤，固定时钟。每轮预热 10 次、计时 200 次，各列取三轮中位数。QPS 按平均查询耗时的倒数计算，Recall@10 以精确余弦检索为基准。</p>
-<p>PR #37 在分群清晰且记忆强度一致时可整组扫描候选，分群不明确时回退到 HNSW。另用三个随机种子各测 1,000 次，ef=128 时为 10,728–11,598 QPS，召回率均为 100%。预热包含分组成本。完整记忆对象在原测试中为 2,037 QPS。请用真实数据在目标设备复测。</p>
+<p>从提交 2477354 起，分群清晰且记忆强度一致时可整组扫描候选，分群不明确时回退到 HNSW。预热包含分组成本。请用真实数据在目标设备复测。</p>
 <p>在对应提交的仓库根目录运行以下命令，需已安装 Rust 工具链。切换版本后重新安装原生扩展。</p>
 <pre><code>python -m pip install numpy==1.26.4 ./native
 export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1

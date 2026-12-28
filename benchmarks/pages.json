@@ -1,0 +1,4 @@
+[
+  {"revision":"dabf3e4","directory":"ann-ids","runs":["1","2","3"]},
+  {"revision":"2477354","directory":"clustered-ann","runs":["fast1","fast2","fast3"],"validation":[137,2026,9001]}
+]
