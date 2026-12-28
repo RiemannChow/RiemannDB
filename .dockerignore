@@ -1,0 +1,7 @@
+**
+!riemanndb/
+!riemanndb/*.py
+!riemanndb/studio.*
+!pyproject.toml
+!README.md
+!LICENSE
