@@ -56,3 +56,36 @@ class ScanBufferTests(unittest.TestCase):
                     self.assertEqual(hits[0].metadata, {"list": [1]})
                     hits[0].metadata["list"].append(2)
                     self.assertEqual([h.id for h in hits], db.search_ids(**options))
+
+    def test_warm_ann_ids_recheck_snapshot(self):
+        with tempfile.TemporaryDirectory() as root:
+            path = Path(root) / "ann.db"
+            t = [100]
+            with MemoryDB(path, clock=lambda: t[0], policy=Policy(half_life_s=1)) as db:
+                if db.backend != "rust":
+                    self.skipTest("requires Rust")
+                db.remember_many([{"text": "row", "vector": [1, i]} for i in range(80)])
+                db.build_vector_index()
+
+                def check():
+                    opts = {"vector": [1, 0], "approximate": True, "ef_search": 32}
+                    expected = [m.id for m in db.search(**opts, reinforce=False)]
+                    for _ in range(3):
+                        self.assertEqual(db.search_ids(**opts), expected)
+                    return expected
+
+                first = check()[0]
+                for vector in ([0, 0], [1], [float("nan"), 1]):
+                    with self.assertRaises(ValueError):
+                        db.search_ids(vector=vector, approximate=True)
+                with MemoryDB(path, clock=lambda: t[0]) as other:
+                    other.forget(first)
+                    newest = other.remember("tail", vector=[1, 0])
+                self.assertEqual(db.search_ids(vector=[1, 0], approximate=True)[0], newest)
+                self.assertNotIn(first, check())
+                db.forget(newest)
+                self.assertNotIn(newest, check())
+                t[0] += 100
+                self.assertEqual(db.search_ids(vector=[1, 0], approximate=True), [])
+                t[0] = 100
+                self.assertTrue(check())

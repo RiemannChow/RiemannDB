@@ -262,44 +262,98 @@ impl Scan {
         if query.len() != self.dim {
             return Err(PyValueError::new_err("wrong dimension"));
         }
+        Ok(py.detach(|| self.rank_rows(&query, now, half_life, k, shortlist)))
+    }
+
+    // Keep graph candidates and scored tuples on the Rust side.
+    #[allow(clippy::too_many_arguments)]
+    fn ann_ids(
+        &self,
+        py: Python<'_>,
+        graph: &Hnsw,
+        mut query: Vec<f64>,
+        norm: f64,
+        now: f64,
+        half_life: f64,
+        k: usize,
+        ef: usize,
+        cutoff: i64,
+    ) -> PyResult<Vec<i64>> {
+        if graph.loading
+            || graph.dim != self.dim
+            || query.len() != self.dim
+            || !norm.is_finite()
+            || norm <= 0.
+            || !(1..=768).contains(&ef)
+            || k > ef
+        {
+            return Err(PyValueError::new_err("invalid ANN arguments"));
+        }
+        for x in &mut query {
+            *x /= norm;
+        }
+        let q = unit(query.iter().map(|&x| x as f32).collect()).map_err(PyValueError::new_err)?;
         Ok(py.detach(|| {
-            let mut indexes = Vec::new();
-            if let Some((ids, cutoff)) = shortlist {
-                for id in ids {
-                    if let Ok(i) = self.rows.binary_search_by_key(&id, |r| r.0) {
-                        indexes.push(i);
-                    }
-                }
-                indexes.extend(self.rows.partition_point(|r| r.0 <= cutoff)..self.rows.len());
-            }
-            if indexes.len() < k {
-                indexes.clear();
-                indexes.extend(0..self.rows.len());
-            }
-            let mut best: Vec<_> = indexes
+            let ids = graph.index.shortlist(&q, ef, false);
+            self.rank_rows(&query, now, half_life, k, Some((ids, cutoff)))
                 .into_iter()
-                .map(|i| {
-                    let (id, t, b, u, norm) = self.rows[i];
-                    let v = &self.values[i * self.dim..(i + 1) * self.dim];
-                    let dot = query
-                        .iter()
-                        .zip(v)
-                        .fold(0., |s, (q, x)| s + q * f64::from(*x));
-                    let sim = (dot / norm).clamp(-1., 1.);
-                    let strength = b * (-(now - u).max(0.) / half_life).exp2();
-                    (0.8 * (sim + 1.) / 2. + 0.2 * strength, t, id, sim)
-                })
-                .collect();
-            let cmp = |a: &RankedRow, b: &RankedRow| {
-                b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal)
-            };
-            if k < best.len() {
-                best.select_nth_unstable_by(k, cmp);
-                best.truncate(k);
-            }
-            best.sort_unstable_by(cmp);
-            best
+                .map(|row| row.2)
+                .collect()
         }))
+    }
+}
+
+impl Scan {
+    fn rank_rows(
+        &self,
+        query: &[f64],
+        now: f64,
+        half_life: f64,
+        k: usize,
+        shortlist: Option<(Vec<i64>, i64)>,
+    ) -> Vec<RankedRow> {
+        let mut indexes = Vec::new();
+        if let Some((ids, cutoff)) = shortlist {
+            indexes.reserve(ids.len());
+            let first = self.rows.first().map_or(0, |r| r.0);
+            for id in ids {
+                // Dense IDs are common after bulk ingestion. Check gaps before
+                // falling back to binary search for deleted or filtered rows.
+                let offset = id.wrapping_sub(first) as usize;
+                if self.rows.get(offset).is_some_and(|row| row.0 == id) {
+                    indexes.push(offset);
+                } else if let Ok(i) = self.rows.binary_search_by_key(&id, |r| r.0) {
+                    indexes.push(i);
+                }
+            }
+            indexes.extend(self.rows.partition_point(|r| r.0 <= cutoff)..self.rows.len());
+        }
+        if indexes.len() < k {
+            indexes.clear();
+            indexes.extend(0..self.rows.len());
+        }
+        let mut best: Vec<_> = indexes
+            .into_iter()
+            .map(|i| {
+                let (id, t, b, u, norm) = self.rows[i];
+                let v = &self.values[i * self.dim..(i + 1) * self.dim];
+                let dot = query
+                    .iter()
+                    .zip(v)
+                    .fold(0., |s, (q, x)| s + q * f64::from(*x));
+                let sim = (dot / norm).clamp(-1., 1.);
+                let strength = b * (-(now - u).max(0.) / half_life).exp2();
+                (0.8 * (sim + 1.) / 2. + 0.2 * strength, t, id, sim)
+            })
+            .collect();
+        let cmp =
+            |a: &RankedRow, b: &RankedRow| b.partial_cmp(a).unwrap_or(std::cmp::Ordering::Equal);
+        if k < best.len() {
+            best.select_nth_unstable_by(k, cmp);
+            best.truncate(k);
+        }
+        best.sort_unstable_by(cmp);
+        best
     }
 }
 
