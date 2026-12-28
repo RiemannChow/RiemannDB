@@ -1,0 +1,27 @@
+name: Dependency audit
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
+  pull_request:
+    paths: ['**/pyproject.toml', 'native/Cargo.lock', '.github/workflows/dependencies.yml']
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Audit resolved transport and encryption dependencies
+        run: |
+          pipx install pip-audit
+          python -m pip install '.[transport,encryption]'
+          python -m pip freeze --exclude riemanndb > /tmp/requirements.txt
+          pip-audit -r /tmp/requirements.txt --no-deps --disable-pip
+      - uses: taiki-e/install-action@cargo-audit
+      - run: cargo audit --file native/Cargo.lock

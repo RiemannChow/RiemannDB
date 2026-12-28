@@ -46,10 +46,10 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v2.0.0</div>
-    <h1>让机器人<br>记住身边的世界<em>.</em></h1>
-    <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
-    <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
+    <div class="eyebrow"><i></i> 具身智能 · 嵌入式记忆数据库</div>
+    <h1>让机器人<br>记住身边的世界<em>。</em></h1>
+    <p>在设备上保存图像、声音与位置，按时间、地点和语义找回现场。一个 SQLite 文件，离线也能查询。</p>
+    <div class="actions"><a href="guide.html" class="primary">开始开发 <span>→</span></a><a href="#download">下载与安装 <span>↓</span></a></div>
     <div class="spec">Python 3.10+ <i></i> SQLite <i></i> Apache 2.0</div>
   </div>
   <figure class="demo">
@@ -66,10 +66,21 @@
   </figure>
 </section>
 </div>
+<div class="launch-links wrap"><a href="#replay"><span>01</span> 查询回放 ↘</a><a href="#benchmarks"><span>02</span> 性能报告 ↘</a><a href="#download"><span>03</span> 下载与安装 ↘</a></div>
 <div class="docs wrap">
 <aside><div><strong>开始使用</strong><a href="#start">快速接入</a><a href="#replay">查询回放</a><strong>工作原理</strong><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><strong>参考资料</strong><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#release-2-0">从观察到记忆</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#benchmarks">性能报告</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#acceptance">1.0 升级与上线验收</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">查看源代码 ↗</a></div></aside>
 <article>
 <p class="formula"><a href="guide.html">开发者指南 →</a></p>
+<section id="download">
+<div class="kicker">RiemannDB / SDK</div>
+<h2>下载与安装</h2>
+<p>从 main 下载开发版源码，进入解压后的目录，激活 Python 3.10+ 虚拟环境。正式版本及校验文件以 GitHub Releases 为准。</p>
+<p><a href="https://github.com/RiemannChow/RiemannDB/archive/refs/heads/main.zip">源码 ZIP ↓</a>　<a href="https://github.com/RiemannChow/RiemannDB/releases">GitHub Releases ↗</a>　<a href="https://github.com/RiemannChow/RiemannDB/blob/main/COMPATIBILITY.md">兼容性 ↗</a></p>
+<pre><code>python -m pip install .
+python -m examples.applications home --save demo.db
+riemanndb-studio demo.db</code></pre>
+<p>核心包只需标准库。向量加速需要匹配的原生 wheel，或安装 Rust 后执行 <code>python -m pip install ./native</code>。Studio 只读访问本机文件。</p>
+</section>
 <section id="start">
 <div class="kicker">指南 &nbsp;/&nbsp; 01</div>
 <h2>快速接入</h2>
@@ -238,6 +249,7 @@ riemanndb-device --directory . --profile auto</code></pre>
 <p>回调将消息放入有界队列。写入批量根据负载调整。待写图像总量在通用和树莓派配置下最多 32 MiB，Jetson 配置下最多 64 MiB。队列满时丢弃新消息，每 5 秒输出入队、处理、丢弃、无效和拒绝计数。正常退出会等待队列写完，突然掉电会丢失尚未提交的消息。<a href="https://github.com/RiemannChow/RiemannDB/tree/main/integrations/ros2">查看 ROS 2 包、配置和测试 ↗</a></p>
 </section>
 <section id="api">
+<p><a href="reference.html">搜索 SDK 方法与命令行参数 →</a></p>
 <div class="kicker">指南 &nbsp;/&nbsp; 06</div>
 <h2>Python API 参考</h2>
 <p>模块 <code>riemanndb</code> 导出 <code>MemoryDB</code>、<code>Memory</code>、<code>Policy</code> 和 <code>CapacityError</code>。查看 <a href="https://github.com/RiemannChow/RiemannDB/blob/main/riemanndb/database.py">完整函数签名 ↗</a></p>
@@ -461,6 +473,17 @@ with MemoryDB(":memory:") as sender, MemoryDB(":memory:") as receiver:
 <p>一次传输一条变更，循环到返回 <code>None</code> 为止。每块使用 HMAC 认证。设置加密密钥后启用 AES-GCM 并拒收明文块，块大小和顺序仍可见。缺块、乱序或内容受损时整条变更中止，从已提交的游标重新传输该条记录。</p>
 <p>每块默认 256 KiB，描述信息和原始附件合计默认上限 128 MiB，其中描述信息最多 32 MiB。发送端会加载附件，接收端在内存中重组单条记录，请预留整条记录及临时副本所需的内存。原有 <code>export_changes</code> 接口继续使用明文包和 32 MiB 上限。</p>
 <h3 id="operations">运行监控与维护</h3>
+<h4>上线与回滚演练</h4>
+<ol><li>用独立服务账户和支持硬链接的本地卷。准备容纳原库、候选库、日志、快照和临时文件的空间。设定保留预算与可接受的数据丢失窗口。</li>
+<li>先在副本上运行下列命令。示例使用无敏感内容的明文测试库和全新目标路径。生产环境请使用独立密钥，备份时明确指定目标密钥。</li></ol>
+<pre><code>riemanndb-admin --audit diagnose robot.db --warn-at 0.85
+riemanndb-admin check robot.db
+riemanndb-admin backup robot.db snapshot.db
+riemanndb-admin drill snapshot.db .
+riemanndb-admin restore snapshot.db candidate.db
+riemanndb-admin check candidate.db</code></pre>
+<p>核对记录数、样本媒体和查询结果，记录恢复时长。按数据丢失窗口安排定期备份，在独立存储上保存已验证副本。切换前停写，保留旧库；新库接受写入后先对账再回退。恢复后重新核对同步身份。</p>
+<p>监控可用空间、写入失败、P99、队列丢弃和最后一次恢复验证时间。诊断告警时暂停非关键写入。完整性失败时隔离原件，在新路径恢复最近验证的快照。主数据损坏时重建索引无法修复。</p>
 <p>在应用连接上调用 db.metrics() 获取各操作的累计耗时分布、失败次数和当前存储用量。db.prometheus() 返回可供采集的文本。指标不含记忆内容和来源名称，不会启动网络服务。</p>
 <p>下列命令针对已有数据库。前两项以只读方式打开。使用 SQLCipher 时为每条命令加上 <code>--key-file /run/secrets/robot.key</code>。备份默认沿用源密钥，添加 <code>--destination-key-file</code> 可更换备份密钥。</p>
 <pre><code>riemanndb-admin status robot.db --warn-at 0.85
