@@ -195,6 +195,6 @@ riemanndb-admin check restored.db
 
 ## 维护文档
 
-英文主页位于 `docs/index.html`，中文位于 `docs/zh/index.html`。两种语言共用样式与交互脚本，无需构建。编辑后运行 `python3 -m unittest discover -v` 检查示例、锚点与资源。提交到主分支后，通过 `git subtree push --prefix docs origin gh-pages` 发布静态站点。
+同步修改中英文 docs 页面。运行 `python -m benchmarks.render_pages` 和 `python -m unittest discover`。main 通过文档检查后由 GitHub Actions 自动发布。[开发者指南](https://riemannchow.github.io/RiemannDB/zh/guide.html)
 
 [端侧交付试点指南](PRODUCTION.md)

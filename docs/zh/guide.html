@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>开发者指南 · RiemannDB</title>
+<link rel="stylesheet" href="../style.css">
+<main class="wrap guide">
+<p><a href="index.html">RiemannDB</a> / <a href="../guide.html">English</a></p>
+<h1>开发者指南</h1>
+<p>先在空目录运行示例，再用 Studio 检查本地文件。请勿将工作台私有地址转发给他人。</p>
+<pre><code>python -m pip install .
+python -c "from riemanndb import MemoryDB; db=MemoryDB('robot.db'); db.remember('Keys on the table'); db.close()"
+riemanndb-studio robot.db</code></pre>
+<p><a href="https://github.com/RiemannChow/RiemannDB/blob/main/STUDIO.md">Studio</a> · <a href="https://github.com/RiemannChow/RiemannDB/blob/main/PRODUCTION.md">MCP / C++ / AI</a></p>
+<div class="paths">
+<section><h2>接入与首次运行</h2>
+<p><a href="index.html#start">安装与示例 →</a></p>
+<p><a href="index.html#replay">查询回放 →</a></p>
+<p><a href="index.html#architecture">存储架构 →</a></p>
+</section>
+<section><h2>实现记忆</h2>
+<p><a href="index.html#api">Python 接口 →</a></p>
+<p><a href="index.html#release-2-0">情景记忆 →</a></p>
+<p><a href="index.html#evidence">证据与冲突 →</a></p>
+<p><a href="index.html#vector-search">向量检索 →</a></p>
+</section>
+<section><h2>接入机器人</h2>
+<p><a href="index.html#integration">摄像头与麦克风 →</a></p>
+<p><a href="index.html#hardware">ROS 2 与硬件验收 →</a></p>
+<p><a href="index.html#sync">离线同步 →</a></p>
+</section>
+<section><h2>部署与运维</h2>
+<p><a href="index.html#security">加密与隐私 →</a></p>
+<p><a href="index.html#resources">资源预算 →</a></p>
+<p><a href="index.html#operations">监控 →</a></p>
+<p><a href="index.html#recovery">备份恢复 →</a></p>
+<p><a href="index.html#benchmarks">性能报告 →</a></p>
+<p><a href="index.html#faq">故障排查 →</a></p>
+</section>
+</div></main></html>
