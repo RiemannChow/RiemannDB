@@ -1181,6 +1181,53 @@ class MemoryDB:
         if since is not None and until is not None and since > until:
             raise ValueError("since cannot exceed until")
 
+        # A warm immutable scan already includes dimension and visibility checks.
+        # Linearize this read at data_version, with no further SQLite reads.
+        now = None
+        scan_cache = self._scan
+        if (
+            ids_only
+            and approximate
+            and limit <= ef_search
+            and not history
+            and not reinforce
+            and text is near is episode is since is until is modality is fact is None
+            and self.limits.index_bytes is None
+            and type(space) is str
+            and type(vector) in (list, tuple)
+            and hasattr(scan_cache.buffer, "ann_ids")
+            and not self._db.in_transaction
+        ):
+            vector = tuple(map(float, vector))
+            norm = math.hypot(*vector)
+            now = finite(self._clock(), "clock")
+            index = self._indexes.get(space)
+            if (
+                index
+                and index.count > ef_search
+                and norm
+                and math.isfinite(norm)
+                and scan_cache.start <= now < scan_cache.deadline
+                and scan_cache.key
+                == (
+                    space,
+                    None,
+                    len(vector),
+                    self._db.total_changes,
+                    self._db.execute("PRAGMA data_version").fetchone()[0],
+                )
+            ):
+                return scan_cache.buffer.ann_ids(
+                    index.graph,
+                    vector,
+                    norm,
+                    now,
+                    self.policy.half_life_s,
+                    limit,
+                    ef_search,
+                    index.cutoff,
+                )
+
         clauses = []
         args = []
         for predicate, value in (
@@ -1212,7 +1259,8 @@ class MemoryDB:
             args.append(space)
 
         with self._transaction(write=reinforce) as db:
-            now = finite(self._clock(), "clock")
+            if now is None:
+                now = finite(self._clock(), "clock")
             clauses.append("(expires IS NULL OR expires>?)")
             args.append(now)
             if not history:
