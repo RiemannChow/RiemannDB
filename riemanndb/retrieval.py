@@ -167,7 +167,7 @@ class ScanCache:
         self.buffer = None
         self.pending = None
 
-    def get(self, db, native, space, dim, now, episode):
+    def get(self, db, native, space, dim, now, episode, clustered=False):
         key = (
             space,
             episode,
@@ -206,7 +206,10 @@ class ScanCache:
                     continue
                 self.deadline = min(self.deadline, row[5])
             rows.append(row[:5])
-        self.buffer = native.Scan(dim, rows)
+        if clustered and hasattr(native.Scan, "ann_rank"):
+            self.buffer = native.Scan(dim, rows, True)
+        else:
+            self.buffer = native.Scan(dim, rows)
         self.key = key
         return self.buffer
 
@@ -287,9 +290,21 @@ def top_k(
             and limit <= ef_search
             and hasattr(native, "SCAN_SHORTLIST")
         ):
-            best = scan.rank(
-                *args_rank, (index.graph.candidates(query, ef_search), index.cutoff)
-            )
+            if hasattr(scan, "ann_rank"):
+                best = scan.ann_rank(
+                    index.graph,
+                    query,
+                    1.0,
+                    now,
+                    policy.half_life_s,
+                    limit,
+                    ef_search,
+                    index.cutoff,
+                )
+            else:
+                best = scan.rank(
+                    *args_rank, (index.graph.candidates(query, ef_search), index.cutoff)
+                )
         else:
             best = scan.rank(*args_rank)
     elif len(best) < limit:

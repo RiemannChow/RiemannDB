@@ -1285,7 +1285,15 @@ class MemoryDB:
                 and self.limits.index_bytes is None
                 and hasattr(self._native, "Scan")
             ):
-                scan = self._scan.get(db, self._native, space, len(query), now, episode)
+                scan = self._scan.get(
+                    db,
+                    self._native,
+                    space,
+                    len(query),
+                    now,
+                    episode,
+                    clustered=approximate and episode is None,
+                )
             winners = retrieval.top_k(
                 db,
                 scan=scan,

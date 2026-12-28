@@ -89,3 +89,28 @@ class ScanBufferTests(unittest.TestCase):
                 self.assertEqual(db.search_ids(vector=[1, 0], approximate=True), [])
                 t[0] = 100
                 self.assertTrue(check())
+
+    def test_clustered_ann_matches_exact_and_handles_new_rows(self):
+        with MemoryDB(":memory:", clock=lambda: 100) as db:
+            if db.backend != "rust":
+                self.skipTest("requires Rust")
+
+            def vector(i):
+                row = [0.0] * 64
+                row[i % 8] = 1.0
+                row[12] = i / 10000
+                return row
+
+            db.remember_many([{"text": "x", "vector": vector(i)} for i in range(2048)])
+            q = vector(567)
+            exact = db.search_ids(vector=q)
+            db.build_vector_index()
+            opts = {"vector": q, "approximate": True, "ef_search": 128}
+            for _ in range(4):
+                db.search_ids(**opts)
+            self.assertEqual(db.search_ids(**opts), exact)
+            self.assertEqual([m.id for m in db.search(**opts, reinforce=False)], exact)
+            self.assertEqual(db.search_ids(vector=q), exact)
+            newest = db.remember("tail", vector=q, importance=1)
+            for _ in range(3):
+                self.assertEqual(db.search_ids(**opts)[0], newest)
