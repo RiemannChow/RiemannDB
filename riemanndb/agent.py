@@ -18,13 +18,14 @@ def lookup(path, key, query, limit):
 
 
 def main():
-    from mcp.server.fastmcp import FastMCP
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path)
     parser.add_argument("--key-file", type=Path)
     args = parser.parse_args()
     key = read_key_file(args.key_file) if args.key_file else None
+    from mcp.server.fastmcp import FastMCP
+
     server = FastMCP("RiemannDB")
 
     @server.tool()

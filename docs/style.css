@@ -243,3 +243,17 @@ dialog button{padding:1px 7px;border:1px solid var(--line);border-radius:4px;fon
 .bench-scroll :is(td,th):first-child{text-align:left}
 .bench-scroll tbody tr:nth-child(odd){background:#eff0e955}
 @media(max-width:540px){.bench-scroll :is(td,th){padding:10px 6px}}
+
+.guide{padding:3rem 0 6rem}
+.guide a{color:var(--hot);text-decoration:underline;text-underline-offset:4px}
+.guide h1{font-size:clamp(2rem,6vw,4rem)}
+.guide pre{background:var(--ink);color:white;border-radius:12px}
+.paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:18px;margin:2rem 0}
+.paths section{padding:22px;background:white;border:1px solid var(--line);border-radius:14px}
+.paths h2{font-size:21px;letter-spacing:-.02em}
+
+.launch-links{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
+.launch-links a{display:flex;align-items:center;gap:15px;padding:20px 0;font-size:16px;color:var(--ink);font-weight:600}
+.launch-links a:hover{color:var(--hot)}
+.launch-links span{font:13px var(--mono);color:var(--hot)}
+@media(max-width:620px){.launch-links a{display:block;padding:12px 0;font-size:13px}.launch-links span{display:block}}

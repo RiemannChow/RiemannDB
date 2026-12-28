@@ -197,7 +197,7 @@ Exact vector search scans filtered candidates. Run writes and `maintain()` outsi
 
 ## Documentation
 
-Edit `docs/index.html` and `docs/zh/index.html` together. Both pages share CSS and JavaScript and require no build. Run `python3 -m unittest discover -v` to check examples, anchors and assets. After committing changes to main, publish the static site with `git subtree push --prefix docs origin gh-pages`.
+Edit both docs editions. Run `python -m benchmarks.render_pages` and `python -m unittest discover`. GitHub Actions publishes main after the documentation checks. [Developer guide](https://riemannchow.github.io/RiemannDB/guide.html)
 
 [Apache License 2.0](LICENSE)
 

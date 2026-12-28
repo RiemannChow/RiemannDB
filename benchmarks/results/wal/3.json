@@ -1,0 +1,1 @@
+{"backend": "rust", "readers": 4, "reads": 400, "written": 800, "initial": 1000, "seconds": 2.367670665960759, "read_p95_ms": 19.459367962554097, "batch_write_p95_ms": 37.48078003991395, "reads_per_wall_second": 168.9424149019843}

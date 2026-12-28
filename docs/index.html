@@ -46,10 +46,10 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> Embedded database <span>/</span> v2.0.0</div>
+    <div class="eyebrow"><i></i> Embedded memory for physical AI</div>
     <h1>Local memory<br>for robots<em>.</em></h1>
-    <p>Give your robot a searchable history of what it saw and heard. Find observations by time, place, and meaning in one local SQLite file.</p>
-    <div class="actions"><a href="#start" class="primary">Get started <span>→</span></a><a href="#replay">Explore a query <span>↓</span></a></div>
+    <p>Keep images, audio and positions on device. Search by time, place and meaning in one SQLite file, even offline.</p>
+    <div class="actions"><a href="guide.html" class="primary">Start building <span>→</span></a><a href="#download">Download <span>↓</span></a></div>
     <div class="spec">Python 3.10+ <i></i> SQLite <i></i> Apache 2.0</div>
   </div>
   <figure class="demo">
@@ -66,9 +66,21 @@
   </figure>
 </section>
 </div>
+<div class="launch-links wrap"><a href="#replay"><span>01</span> Replay a query ↘</a><a href="#benchmarks"><span>02</span> Benchmarks ↘</a><a href="#download"><span>03</span> Downloads ↘</a></div>
 <div class="docs wrap">
 <aside><div><strong>Get started</strong><a href="#start">Quickstart</a><a href="#replay">Query replay</a><strong>How it works</strong><a href="#architecture">Architecture</a><a href="#design">Core concepts</a><a href="#integration">Device integration</a><strong>Reference</strong><a href="#hardware">ROS 2 and board checks</a><a href="#api">Python API</a><a href="#release-2-0">From observations to memory</a><a href="#evidence">Evidence and conflicting claims</a><a href="#vector-search">Vector search</a><a href="#benchmarks">Benchmarks</a><a href="#resources">Device budgets</a><a href="#security">Encryption and privacy</a><a href="#sync">Offline device sync</a><a href="#operations">Monitoring and maintenance</a><a href="#recovery">Backup and recovery</a><a href="#acceptance">1.0 upgrade and acceptance</a><a href="#limits">Deployment</a><a href="#faq">Troubleshooting</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">Source on GitHub ↗</a></div></aside>
 <article>
+<p class="formula"><a href="guide.html">Developer guide →</a></p>
+<section id="download">
+<div class="kicker">RiemannDB / SDK</div>
+<h2>Downloads</h2>
+<p>Download the main development snapshot, enter the extracted directory and activate a Python 3.10+ virtual environment. Check Releases for published versions and checksums.</p>
+<p><a href="https://github.com/RiemannChow/RiemannDB/archive/refs/heads/main.zip">Source ZIP ↓</a>　<a href="https://github.com/RiemannChow/RiemannDB/releases">GitHub Releases ↗</a>　<a href="https://github.com/RiemannChow/RiemannDB/blob/main/COMPATIBILITY.md">Compatibility ↗</a></p>
+<pre><code>python -m pip install .
+python -m examples.applications home --save demo.db
+riemanndb-studio demo.db</code></pre>
+<p>The core uses the standard library. For acceleration install the matching native wheel or build with Rust using <code>python -m pip install ./native</code>. Studio opens a local file read-only.</p>
+</section>
 <section id="start">
 <div class="kicker">Guide &nbsp;/&nbsp; 01</div>
 <h2>Quickstart</h2>
@@ -238,6 +250,7 @@ riemanndb-device --directory . --profile auto</code></pre>
 <p>The bounded queue drops incoming messages when full. Batch sizes adapt to queue depth. Pending image bytes are capped at 32 MiB on generic and Raspberry Pi profiles and 64 MiB on Jetson. Logs report accepted, processed, dropped, invalid and rejected counts every five seconds. Normal shutdown drains the queue. Uncommitted messages can be lost on power failure. <a href="https://github.com/RiemannChow/RiemannDB/tree/main/integrations/ros2">ROS 2 package, configuration and tests ↗</a></p>
 </section>
 <section id="api">
+<p><a href="reference.html">Search all SDK methods and CLI options →</a></p>
 <div class="kicker">Guide &nbsp;/&nbsp; 06</div>
 <h2>Python API</h2>
 <p>Import <code>MemoryDB</code>, <code>Memory</code>, <code>Policy</code> and <code>CapacityError</code> from <code>riemanndb</code>. <a href="https://github.com/RiemannChow/RiemannDB/blob/main/riemanndb/database.py">View full signatures ↗</a></p>
@@ -461,6 +474,17 @@ with MemoryDB(":memory:") as sender, MemoryDB(":memory:") as receiver:
 <p>Each call transfers one feed entry. Loop until <code>None</code>. Frames use HMAC authentication. A configured encryption key adds AES-GCM and rejects plaintext frames. Frame sizes and order remain visible. A missing, reordered or damaged frame aborts the entry. Restart that entry from the committed cursor.</p>
 <p>The default chunk is 256 KiB. The default limit of 128 MiB covers the manifest and raw attachment. The manifest can use up to 32 MiB. The sender loads the attachment and the receiver assembles one entry in memory. Budget RAM for the full entry and temporary copies. The original <code>export_changes</code> API keeps its 32 MiB packet limit and sends plaintext.</p>
 <h3 id="operations">Monitoring and maintenance</h3>
+<h4>Deployment and rollback drill</h4>
+<ol><li>Use a dedicated OS account and local volume with hard links. Allow room for source, candidate, journal, snapshots and scratch files. Define retention and acceptable data loss before recording.</li>
+<li>Rehearse on a copy. These commands use a non-sensitive plaintext fixture and fresh destinations. For encrypted deployments provide the source key file and specify the destination key explicitly for backup.</li></ol>
+<pre><code>riemanndb-admin --audit diagnose robot.db --warn-at 0.85
+riemanndb-admin check robot.db
+riemanndb-admin backup robot.db snapshot.db
+riemanndb-admin drill snapshot.db .
+riemanndb-admin restore snapshot.db candidate.db
+riemanndb-admin check candidate.db</code></pre>
+<p>Verify counts, sample payloads and queries. Record recovery time. Schedule backups within your loss window and store verified copies separately. Stop writes before cutover. Retain the old file and reconcile post-cutover writes before rollback. Reconcile sender identities after restore.</p>
+<p>Monitor free disk, write errors, P99, dropped events and last verified restore time. Pause nonessential ingest on capacity alarms. On integrity failure isolate the original and restore a verified snapshot to a new path. Rebuilding indexes cannot repair damaged primary rows.</p>
 <p>Call db.metrics() on the working connection for cumulative latency histograms, error counts and current storage usage. db.prometheus() returns text for your collector. Metrics omit observation contents and source names. No listener starts.</p>
 <p>Use an existing database. The first two commands open it read-only. For SQLCipher, add <code>--key-file /run/secrets/robot.key</code> to each command. Backups inherit the source key unless you supply <code>--destination-key-file</code>.</p>
 <pre><code>riemanndb-admin status robot.db --warn-at 0.85

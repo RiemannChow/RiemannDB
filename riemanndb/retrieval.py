@@ -7,6 +7,7 @@ import heapq
 import math
 import sqlite3
 import struct
+import threading
 from dataclasses import dataclass
 from types import ModuleType
 from typing import Any
@@ -159,6 +160,11 @@ def build(
     return Index(graph, cutoff, count, reserved)
 
 
+# Concurrent SQLite row decoding repeatedly releases and reacquires the GIL.
+# Stripe only cold bounded imports. Each connection keeps its own snapshot.
+_IMPORT_LOCKS = tuple(threading.RLock() for _ in range(64))
+
+
 class ScanCache:
     """One immutable, bounded scan per connection. Never cache claim visibility."""
 
@@ -177,9 +183,16 @@ class ScanCache:
         )
         if self.key == key and self.start <= now < self.deadline:
             return self.buffer
-        if self.pending != key:
-            self.pending = key
+        target = key[:3]
+        if self.pending != target:
+            self.pending = target
             return None
+        filename = db.execute("PRAGMA database_list").fetchone()[2]
+        lock = _IMPORT_LOCKS[hash(filename or id(db)) % len(_IMPORT_LOCKS)]
+        with lock:
+            return self._load(db, native, space, dim, now, episode, clustered, key)
+
+    def _load(self, db, native, space, dim, now, episode, clustered, key):
         self.buffer = None
         self.key = None
         self.start = now
@@ -192,20 +205,23 @@ class ScanCache:
         ).fetchone():
             self.key = key
             return None
-        rows = []
-        for row in db.execute(
-            f"""SELECT id,observed,base,touched,vector,expires,modality
-                FROM memories WHERE {where} AND active=1 ORDER BY id""",
-            params,
-        ):
-            if row[6] == "claim":
-                self.key = key
-                return None
-            if row[5] is not None:
-                if row[5] <= now:
-                    continue
-                self.deadline = min(self.deadline, row[5])
-            rows.append(row[:5])
+        deadline, claims = db.execute(
+            f"""SELECT min(CASE WHEN expires>? THEN expires END), max(modality='claim')
+                FROM memories WHERE {where} AND active=1""",
+            (now, *params),
+        ).fetchone()
+        if claims:
+            self.key = key
+            return None
+        if deadline is not None:
+            self.deadline = deadline
+        cursor = db.execute(
+            f"""SELECT id,observed,base,touched,vector FROM memories
+                WHERE {where} AND active=1 AND (expires IS NULL OR expires>?) ORDER BY id""",
+            (*params, now),
+        )
+        cursor.row_factory = None
+        rows = cursor.fetchall()
         if clustered and hasattr(native.Scan, "ann_rank"):
             self.buffer = native.Scan(dim, rows, True)
         else:
