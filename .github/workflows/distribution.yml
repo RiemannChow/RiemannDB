@@ -39,7 +39,7 @@ jobs:
           c++ -std=c++17 -fvisibility=hidden $(python -m pybind11 --includes) integrations/cpp/smoke.cpp $(python3-config --embed --ldflags) -o /tmp/sdk
           /tmp/sdk
           cd dist && sha256sum *.whl > SHA256SUMS
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: offline-${{ matrix.runner }}
           path: dist/
