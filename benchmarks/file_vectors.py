@@ -11,15 +11,15 @@ import numpy as np
 from riemanndb import MemoryDB, Policy
 
 
-def measure(path, cold):
-    rng = np.random.default_rng(42)
+def measure(path, cold, seed=42, queries=200):
+    rng = np.random.default_rng(seed)
     centers = rng.normal(size=(32, 128))
 
     def sample(n):
         x = centers[rng.integers(32, size=n)] + rng.normal(size=(n, 128)) * 0.65
         return (x / np.linalg.norm(x, axis=1, keepdims=True)).astype("f")
 
-    x, q = sample(10000), sample(210)
+    x, q = sample(10000), sample(queries + 10)
     scores = q[10:] @ x.T
     truth = np.argsort(-scores, axis=1)[:, :10]
     subset = np.argsort(-scores[:, ::10], axis=1)[:, :10] * 10
@@ -45,7 +45,7 @@ def measure(path, cold):
             return [m.id - 1 for m in db.search(**options, reinforce=False)]
         return [i - 1 for i in db.search_ids(**options)]
 
-    report = {"cold": cold}
+    report = {"cold": cold, "seed": seed, "queries": queries}
     with connect() as db:
         start = perf_counter()
         for i in range(0, 10000, 500):
@@ -82,8 +82,8 @@ def measure(path, cold):
                 hits.append(len(set(got) & set(ref)))
             report[name] = {
                 "p": np.percentile(times, [50, 95, 99]).tolist(),
-                "qps": 200000 / sum(times),
-                "recall": sum(hits) / 2000,
+                "qps": queries * 1000 / sum(times),
+                "recall": sum(hits) / (queries * 10),
                 "ms": times,
                 "hits": hits,
             }
@@ -100,6 +100,10 @@ def measure(path, cold):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cold", action="store_true")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--queries", type=int, default=200)
     args = parser.parse_args()
+    if args.queries <= 0:
+        parser.error("--queries must be positive")
     with tempfile.TemporaryDirectory() as tmp:
-        print(json.dumps(measure(Path(tmp) / "frames.db", args.cold)))
+        print(json.dumps(measure(Path(tmp) / "frames.db", args.cold, args.seed, args.queries)))

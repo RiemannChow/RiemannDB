@@ -81,7 +81,7 @@ fn dot128(a: &[f32; 128], b: &[f32; 128]) -> f32 {
 }
 
 // Independent accumulators allow vectorization without requiring CPU-specific flags.
-fn dot(a: &[f32], b: &[f32]) -> f32 {
+pub(crate) fn dot(a: &[f32], b: &[f32]) -> f32 {
     if let (Ok(a), Ok(b)) = (<&[f32; 128]>::try_from(a), <&[f32; 128]>::try_from(b)) {
         #[cfg(target_arch = "x86_64")]
         if is_x86_feature_detected!("avx") {

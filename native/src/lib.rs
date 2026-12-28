@@ -1,5 +1,6 @@
 //! Optional acceleration only. No SQLite access and no native persistent state.
 mod graph;
+mod inverted;
 
 use graph::Graph;
 use pyo3::exceptions::PyValueError;
@@ -219,6 +220,8 @@ fn pack_batch<'py>(
 /// Immutable scan buffer for bounded, read-mostly spaces.
 #[pyclass]
 struct Scan {
+    cells: Option<inverted::Inverted>,
+    offsets: Vec<usize>,
     dim: usize,
     values: Vec<f32>,
     rows: Vec<(i64, f64, f64, f64, f64)>,
@@ -227,9 +230,12 @@ struct Scan {
 #[pymethods]
 impl Scan {
     #[new]
-    fn new(dim: usize, rows: Vec<InputRow<'_>>) -> PyResult<Self> {
+    #[pyo3(signature = (dim, rows, clustered=false))]
+    fn new(py: Python<'_>, dim: usize, rows: Vec<InputRow<'_>>, clustered: bool) -> PyResult<Self> {
         dimensions(dim)?;
         let mut data = Self {
+            cells: None,
+            offsets: Vec::new(),
             dim,
             values: Vec::with_capacity(rows.len() * dim),
             rows: Vec::with_capacity(rows.len()),
@@ -245,6 +251,9 @@ impl Scan {
                 return Err(PyValueError::new_err("invalid norm"));
             }
             data.rows.push((id, t, b, u, norm.sqrt()));
+        }
+        if clustered {
+            data.cells = py.detach(|| inverted::Inverted::build(&mut data));
         }
         Ok(data)
     }
@@ -271,7 +280,7 @@ impl Scan {
         &self,
         py: Python<'_>,
         graph: &Hnsw,
-        mut query: Vec<f64>,
+        query: Vec<f64>,
         norm: f64,
         now: f64,
         half_life: f64,
@@ -279,12 +288,33 @@ impl Scan {
         ef: usize,
         cutoff: i64,
     ) -> PyResult<Vec<i64>> {
+        Ok(self
+            .ann_rank(py, graph, query, norm, now, half_life, k, ef, cutoff)?
+            .into_iter()
+            .map(|row| row.2)
+            .collect())
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn ann_rank(
+        &self,
+        py: Python<'_>,
+        graph: &Hnsw,
+        mut query: Vec<f64>,
+        norm: f64,
+        now: f64,
+        half_life: f64,
+        k: usize,
+        ef: usize,
+        cutoff: i64,
+    ) -> PyResult<Vec<RankedRow>> {
         if graph.loading
             || graph.dim != self.dim
             || query.len() != self.dim
             || !norm.is_finite()
             || norm <= 0.
             || !(1..=768).contains(&ef)
+            || k == 0
             || k > ef
         {
             return Err(PyValueError::new_err("invalid ANN arguments"));
@@ -294,11 +324,14 @@ impl Scan {
         }
         let q = unit(query.iter().map(|&x| x as f32).collect()).map_err(PyValueError::new_err)?;
         Ok(py.detach(|| {
-            let ids = graph.index.shortlist(&q, ef, false);
+            let ids = self
+                .rows
+                .last()
+                .filter(|r| r.0 <= cutoff)
+                .and(self.cells.as_ref())
+                .and_then(|cells| cells.probe(self, &q, k, ef))
+                .unwrap_or_else(|| graph.index.shortlist(&q, ef, false));
             self.rank_rows(&query, now, half_life, k, Some((ids, cutoff)))
-                .into_iter()
-                .map(|row| row.2)
-                .collect()
         }))
     }
 }
@@ -336,7 +369,8 @@ impl Scan {
             .into_iter()
             .map(|i| {
                 let (id, t, b, u, norm) = self.rows[i];
-                let v = &self.values[i * self.dim..(i + 1) * self.dim];
+                let offset = self.offsets.get(i).copied().unwrap_or(i) * self.dim;
+                let v = &self.values[offset..offset + self.dim];
                 let dot = query
                     .iter()
                     .zip(v)
