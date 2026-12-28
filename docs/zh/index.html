@@ -46,10 +46,10 @@
 <div class="intro">
 <section class="wrap hero">
   <div class="pitch">
-    <div class="eyebrow"><i></i> 嵌入式数据库 <span>/</span> v2.0.0</div>
-    <h1>让机器人<br>记住身边的世界<em>.</em></h1>
-    <p>将机器人记录的图像、声音和位置存入本地 SQLite 文件，按时间、地点和语义找回当时的观测。</p>
-    <div class="actions"><a href="#start" class="primary">快速接入 <span>→</span></a><a href="#replay">查看查询示例 <span>↓</span></a></div>
+    <div class="eyebrow"><i></i> 具身智能 · 嵌入式记忆数据库</div>
+    <h1>让机器人<br>记住身边的世界<em>。</em></h1>
+    <p>在设备上保存图像、声音与位置，按时间、地点和语义找回现场。一个 SQLite 文件，离线也能查询。</p>
+    <div class="actions"><a href="guide.html" class="primary">开始开发 <span>→</span></a><a href="#download">下载与安装 <span>↓</span></a></div>
     <div class="spec">Python 3.10+ <i></i> SQLite <i></i> Apache 2.0</div>
   </div>
   <figure class="demo">
@@ -66,10 +66,21 @@
   </figure>
 </section>
 </div>
+<div class="launch-links wrap"><a href="#replay"><span>01</span> 查询回放 ↘</a><a href="#benchmarks"><span>02</span> 性能报告 ↘</a><a href="#download"><span>03</span> 下载与安装 ↘</a></div>
 <div class="docs wrap">
 <aside><div><strong>开始使用</strong><a href="#start">快速接入</a><a href="#replay">查询回放</a><strong>工作原理</strong><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><strong>参考资料</strong><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#release-2-0">从观察到记忆</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#benchmarks">性能报告</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#acceptance">1.0 升级与上线验收</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">查看源代码 ↗</a></div></aside>
 <article>
 <p class="formula"><a href="guide.html">开发者指南 →</a></p>
+<section id="download">
+<div class="kicker">RiemannDB / SDK</div>
+<h2>下载与安装</h2>
+<p>从 main 下载开发版源码，进入解压后的目录，激活 Python 3.10+ 虚拟环境。正式版本及校验文件以 GitHub Releases 为准。</p>
+<p><a href="https://github.com/RiemannChow/RiemannDB/archive/refs/heads/main.zip">源码 ZIP ↓</a>　<a href="https://github.com/RiemannChow/RiemannDB/releases">GitHub Releases ↗</a>　<a href="https://github.com/RiemannChow/RiemannDB/blob/main/COMPATIBILITY.md">兼容性 ↗</a></p>
+<pre><code>python -m pip install .
+python -m examples.applications home --save demo.db
+riemanndb-studio demo.db</code></pre>
+<p>核心包只需标准库。向量加速需要匹配的原生 wheel，或安装 Rust 后执行 <code>python -m pip install ./native</code>。Studio 只读访问本机文件。</p>
+</section>
 <section id="start">
 <div class="kicker">指南 &nbsp;/&nbsp; 01</div>
 <h2>快速接入</h2>
