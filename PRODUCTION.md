@@ -77,3 +77,22 @@ with a resolver and platform support for all optional providers. The last
 profile may download large ML runtimes. Model weights are a separate step.
 Run `python -m pip check` after installation and verify the backend with
 `python -c 'from riemanndb import MemoryDB; print(MemoryDB(":memory:").backend)'`.
+
+## Provider selection and MCP clients
+
+After installing the optional provider library, pass your configured client
+to `openai_encoder(client, model)` or `ollama_encoder(client, model)` from
+`riemanndb.connectors`. Use `encoder.remember(db, text)` and
+`encoder.search(db, question, reinforce=False)`. Only send text authorized
+for the chosen endpoint. Set client deadlines. Pin model revisions and change
+the space on updates. For offline image retrieval pass loaded model, tokenizer,
+preprocess transform and space to `openclip_encoder`.
+
+Install `pip install '.[agent]'`. A local MCP client can launch this stdio server.
+
+```json
+{"mcpServers":{"memory":{"command":"riemanndb-mcp","args":["/absolute/path/to/robot.db"]}}}
+```
+
+The read-only search_memory tool accepts query and limit (1–25). It returns
+captions and IDs with observation times. It never calls a provider by itself.

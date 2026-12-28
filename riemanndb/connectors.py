@@ -104,3 +104,48 @@ def describe(pipeline, image, prompt):
         }
     ]
     return pipeline(text=messages, return_full_text=False)[0]["generated_text"]
+
+
+def openai_encoder(client, model, *, space=None):
+    """Use a caller-configured embeddings client. Input text leaves the device."""
+
+    def encode(text):
+        rows = client.embeddings.create(model=model, input=[text]).data
+        if len(rows) != 1:
+            raise ValueError("expected one embedding")
+        return rows[0].embedding
+
+    return Encoder(space or f"openai/{model}", encode)
+
+
+def ollama_encoder(client, model, *, space=None):
+    """Encode through the embed method of a configured Ollama client."""
+
+    def encode(text):
+        rows = client.embed(model=model, input=[text])["embeddings"]
+        if len(rows) != 1:
+            raise ValueError("expected one embedding")
+        return rows[0]
+
+    return Encoder(space or f"ollama/{model}", encode)
+
+
+def openclip_encoder(model, tokenizer, preprocess, space, *, device="cpu"):
+    """Use an already loaded OpenCLIP model and its matching transforms."""
+    from io import BytesIO
+    import torch
+    from PIL import Image
+
+    model.eval()
+
+    @torch.inference_mode()
+    def text(value):
+        return model.encode_text(tokenizer([value]).to(device))[0].tolist()
+
+    @torch.inference_mode()
+    def image(payload):
+        with Image.open(BytesIO(payload)) as frame:
+            batch = preprocess(frame.convert("RGB")).unsqueeze(0).to(device)
+            return model.encode_image(batch)[0].tolist()
+
+    return Encoder(space, text, image)
