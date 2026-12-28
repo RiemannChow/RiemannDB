@@ -1,3 +1,5 @@
+[本地记忆工作台使用指南](STUDIO.md)
+
 [![RiemannDB · 具身智能的本地记忆数据库](docs/zh/banner.png)](https://riemannchow.github.io/RiemannDB/zh/)
 
 [English](README.md) · **简体中文**
