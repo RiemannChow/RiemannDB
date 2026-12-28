@@ -73,6 +73,7 @@ def run(path: Path, args):
             times.append(1000 * (perf_counter() - start))
         times.sort()
         return ids, {
+            "p99_ms": round(times[math.ceil(0.99 * len(times)) - 1], 3),
             "median_ms": round(statistics.median(times), 3),
             "p95_ms": round(times[math.ceil(0.95 * len(times)) - 1], 3),
         }
@@ -96,6 +97,8 @@ def run(path: Path, args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--min-recall", type=float, default=0.0)
+    parser.add_argument("--max-p99-ms", type=float)
     parser.add_argument("--rows", type=int, default=10000)
     parser.add_argument("--dim", type=int, default=512)
     parser.add_argument("--queries", type=int, default=20)
@@ -107,6 +110,8 @@ if __name__ == "__main__":
     if (
         not 0 < args.k <= args.ef < args.rows
         or args.ef > 768
+        or not 0 <= args.min_recall <= 1
+        or (args.max_p99_ms is not None and not 0 < args.max_p99_ms < math.inf)
         or args.queries < 1
         or not 1 <= args.dim <= 16384
     ):
@@ -114,4 +119,10 @@ if __name__ == "__main__":
             "require 0 < k <= ef <= 768, rows > ef, 1-16384 dimensions and positive queries"
         )
     with tempfile.TemporaryDirectory() as tmp:
-        print(json.dumps(run(Path(tmp) / "vectors.db", args), indent=2))
+        report = run(Path(tmp) / "vectors.db", args)
+        report["passed"] = report["recall_at_k"] >= args.min_recall and (
+            args.max_p99_ms is None or report["hnsw"]["p99_ms"] <= args.max_p99_ms
+        )
+        print(json.dumps(report, indent=2))
+        if not report["passed"]:
+            raise SystemExit(3)

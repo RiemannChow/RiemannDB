@@ -1,3 +1,5 @@
+[Open the local Studio guide](STUDIO.md)
+
 [![RiemannDB — Local memory for robots](docs/banner.png)](https://riemannchow.github.io/RiemannDB/)
 
 **English** · [简体中文](README.zh-CN.md)
@@ -198,3 +200,5 @@ Exact vector search scans filtered candidates. Run writes and `maintain()` outsi
 Edit `docs/index.html` and `docs/zh/index.html` together. Both pages share CSS and JavaScript and require no build. Run `python3 -m unittest discover -v` to check examples, anchors and assets. After committing changes to main, publish the static site with `git subtree push --prefix docs origin gh-pages`.
 
 [Apache License 2.0](LICENSE)
+
+[Production pilot guide](PRODUCTION.md)
