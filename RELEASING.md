@@ -15,3 +15,9 @@
    native extra. If publication is interrupted, check file hashes before retrying
    the same workflow. Never replace published files. Yank broken releases,
    notify users and ship a new patch.
+
+For pull request assembly only, a successful wheel workflow from the same
+repository can supply artifacts when its commit is already in the base history
+and the native tree, wheel workflow and smoke test match. All six distributions
+are checked for names, versions and platform coverage. Tags and manual builds
+always run the full platform matrix.
