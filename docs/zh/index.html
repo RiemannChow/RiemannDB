@@ -460,6 +460,17 @@ with MemoryDB(":memory:") as sender, MemoryDB(":memory:") as receiver:
 <p>一次传输一条变更，循环到返回 <code>None</code> 为止。每块使用 HMAC 认证。设置加密密钥后启用 AES-GCM 并拒收明文块，块大小和顺序仍可见。缺块、乱序或内容受损时整条变更中止，从已提交的游标重新传输该条记录。</p>
 <p>每块默认 256 KiB，描述信息和原始附件合计默认上限 128 MiB，其中描述信息最多 32 MiB。发送端会加载附件，接收端在内存中重组单条记录，请预留整条记录及临时副本所需的内存。原有 <code>export_changes</code> 接口继续使用明文包和 32 MiB 上限。</p>
 <h3 id="operations">运行监控与维护</h3>
+<h4>上线与回滚演练</h4>
+<ol><li>用独立服务账户和支持硬链接的本地卷。准备容纳原库、候选库、日志、快照和临时文件的空间。设定保留预算与可接受的数据丢失窗口。</li>
+<li>先在副本上运行下列命令。示例使用无敏感内容的明文测试库和全新目标路径。生产环境请使用独立密钥，备份时明确指定目标密钥。</li></ol>
+<pre><code>riemanndb-admin --audit diagnose robot.db --warn-at 0.85
+riemanndb-admin check robot.db
+riemanndb-admin backup robot.db snapshot.db
+riemanndb-admin drill snapshot.db .
+riemanndb-admin restore snapshot.db candidate.db
+riemanndb-admin check candidate.db</code></pre>
+<p>核对记录数、样本媒体和查询结果，记录恢复时长。按数据丢失窗口安排定期备份，在独立存储上保存已验证副本。切换前停写，保留旧库；新库接受写入后先对账再回退。恢复后重新核对同步身份。</p>
+<p>监控可用空间、写入失败、P99、队列丢弃和最后一次恢复验证时间。诊断告警时暂停非关键写入。完整性失败时隔离原件，在新路径恢复最近验证的快照。主数据损坏时重建索引无法修复。</p>
 <p>在应用连接上调用 db.metrics() 获取各操作的累计耗时分布、失败次数和当前存储用量。db.prometheus() 返回可供采集的文本。指标不含记忆内容和来源名称，不会启动网络服务。</p>
 <p>下列命令针对已有数据库。前两项以只读方式打开。使用 SQLCipher 时为每条命令加上 <code>--key-file /run/secrets/robot.key</code>。备份默认沿用源密钥，添加 <code>--destination-key-file</code> 可更换备份密钥。</p>
 <pre><code>riemanndb-admin status robot.db --warn-at 0.85

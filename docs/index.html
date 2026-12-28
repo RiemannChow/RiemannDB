@@ -461,6 +461,17 @@ with MemoryDB(":memory:") as sender, MemoryDB(":memory:") as receiver:
 <p>Each call transfers one feed entry. Loop until <code>None</code>. Frames use HMAC authentication. A configured encryption key adds AES-GCM and rejects plaintext frames. Frame sizes and order remain visible. A missing, reordered or damaged frame aborts the entry. Restart that entry from the committed cursor.</p>
 <p>The default chunk is 256 KiB. The default limit of 128 MiB covers the manifest and raw attachment. The manifest can use up to 32 MiB. The sender loads the attachment and the receiver assembles one entry in memory. Budget RAM for the full entry and temporary copies. The original <code>export_changes</code> API keeps its 32 MiB packet limit and sends plaintext.</p>
 <h3 id="operations">Monitoring and maintenance</h3>
+<h4>Deployment and rollback drill</h4>
+<ol><li>Use a dedicated OS account and local volume with hard links. Allow room for source, candidate, journal, snapshots and scratch files. Define retention and acceptable data loss before recording.</li>
+<li>Rehearse on a copy. These commands use a non-sensitive plaintext fixture and fresh destinations. For encrypted deployments provide the source key file and specify the destination key explicitly for backup.</li></ol>
+<pre><code>riemanndb-admin --audit diagnose robot.db --warn-at 0.85
+riemanndb-admin check robot.db
+riemanndb-admin backup robot.db snapshot.db
+riemanndb-admin drill snapshot.db .
+riemanndb-admin restore snapshot.db candidate.db
+riemanndb-admin check candidate.db</code></pre>
+<p>Verify counts, sample payloads and queries. Record recovery time. Schedule backups within your loss window and store verified copies separately. Stop writes before cutover. Retain the old file and reconcile post-cutover writes before rollback. Reconcile sender identities after restore.</p>
+<p>Monitor free disk, write errors, P99, dropped events and last verified restore time. Pause nonessential ingest on capacity alarms. On integrity failure isolate the original and restore a verified snapshot to a new path. Rebuilding indexes cannot repair damaged primary rows.</p>
 <p>Call db.metrics() on the working connection for cumulative latency histograms, error counts and current storage usage. db.prometheus() returns text for your collector. Metrics omit observation contents and source names. No listener starts.</p>
 <p>Use an existing database. The first two commands open it read-only. For SQLCipher, add <code>--key-file /run/secrets/robot.key</code> to each command. Backups inherit the source key unless you supply <code>--destination-key-file</code>.</p>
 <pre><code>riemanndb-admin status robot.db --warn-at 0.85
