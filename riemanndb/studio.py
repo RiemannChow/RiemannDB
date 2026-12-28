@@ -89,6 +89,32 @@ def server(paths, port=0, key=None):
             self.end_headers()
             self.wfile.write(data)
 
+        def do_POST(self):
+            host = f"127.0.0.1:{self.server.server_port}"
+            if self.headers.get("Host") != host or self.path != prefix + "vector":
+                return self.reply(b"", "text/plain", 404)
+            self.connection.settimeout(5)
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if (
+                    not 0 < length <= 524288
+                    or self.headers.get("Content-Type") != "application/json"
+                ):
+                    raise ValueError
+                body = json.loads(self.rfile.read(length))
+                index = int(body["robot"])
+                if not 0 <= index < len(paths) or not isinstance(body["vector"], list):
+                    raise ValueError
+                with MemoryDB(paths[index], key=key, read_only=True) as db:
+                    start = time.perf_counter()
+                    ids = db.search_ids(vector=body["vector"], space=body["space"], limit=10)
+                    payload = json.dumps(
+                        {"ids": ids, "ms": (time.perf_counter() - start) * 1000}
+                    ).encode()
+            except Exception:
+                return self.reply(b"Check vector and space", "text/plain", 400)
+            self.reply(payload, "application/json")
+
         def do_GET(self):
             host = f"127.0.0.1:{self.server.server_port}"
             if self.headers.get("Host") != host or not self.path.startswith(prefix):

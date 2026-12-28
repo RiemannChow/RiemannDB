@@ -163,3 +163,18 @@ $("play").onclick=()=>{
 form.onsubmit=e=>{e.preventDefault();load()};
 form.onreset=()=>queueMicrotask(()=>load());
 load();
+
+$("probe").onsubmit = async event => {
+  event.preventDefault();
+  const robot = $("robot").value || 0;
+  const output = $("matches");
+  output.textContent = "Scanning…";
+  try {
+    const response = await fetch("vector", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({robot,space:$("space").value,vector:JSON.parse($("vector").value)})});
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (robot === $("robot").value) output.textContent = data.ms.toFixed(2)+" ms · IDs "+(data.ids.join(", ") || "none");
+  } catch { output.textContent = "Check the space and JSON vector."; }
+};
+$("robot").addEventListener("change", () => $("matches").replaceChildren());

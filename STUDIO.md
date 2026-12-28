@@ -35,3 +35,7 @@ not a historical log. No model, remote fleet control or write operations.
 可传入多个数据库切换设备。搜索支持中文子串和空格分词，字段精确匹配。
 每页最多 100 条，地图仅显示同一坐标系的数据。回放按时间正序切换，
 音视频需手动播放。仅供本机受信用户使用，勿分享地址或转发端口。
+
+Vector inspector accepts a JSON array and embedding space. It displays exact top-10
+IDs and server query time. Large spaces may take time to scan. The vector stays in
+the local request body. 检索调试器按向量空间执行精确查询，显示前十个 ID 和耗时。
