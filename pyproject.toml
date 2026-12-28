@@ -20,7 +20,7 @@ sentence = ["sentence-transformers>=3"]
 speech = ["faster-whisper>=1"]
 runtime = ["onnxruntime>=1.18"]
 transport = ["cryptography>=43"]
-encryption = ["sqlcipher3>=0.6.5,<0.7"]
+encryption = ["sqlcipher3>=0.6.5,<0.8"]
 
 [project.scripts]
 riemanndb-mcp = "riemanndb.agent:main"
