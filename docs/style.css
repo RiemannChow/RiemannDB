@@ -237,3 +237,9 @@ dialog button{padding:1px 7px;border:1px solid var(--line);border-radius:4px;fon
 #episode-answer{display:block;padding-top:16px;border-top:1px solid #cdd3c7;font-weight:600;color:#245635}
 #episode-answer[data-unknown=true]{color:var(--hot)}
 @media(max-width:540px){.episode-options button{width:100%;text-align:left}.episode-source{font-size:12px}}
+
+.bench-scroll{overflow-x:auto;font-variant-numeric:tabular-nums}
+.bench-scroll :is(td,th){white-space:nowrap;text-align:right}
+.bench-scroll :is(td,th):first-child{text-align:left}
+.bench-scroll tbody tr:nth-child(odd){background:#eff0e955}
+@media(max-width:540px){.bench-scroll :is(td,th){padding:10px 6px}}

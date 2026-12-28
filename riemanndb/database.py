@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import sqlite3
 import time
 from collections.abc import Callable, Iterable
@@ -65,6 +66,7 @@ class MemoryDB:
         if type(auto_migrate) is not bool:
             raise TypeError("auto_migrate must be a bool")
         self._native = retrieval.select_backend(backend)
+        self._scan = retrieval.ScanCache()
         self._timings: dict[str, telemetry.Timing] = {}
         self._indexes: dict[str, retrieval.Index] = {}
         self._worker: MaintenanceWorker | None = None
@@ -169,6 +171,7 @@ class MemoryDB:
             self.stop_maintenance()
         finally:
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
             self._key = None
             self._db.close()
 
@@ -194,6 +197,7 @@ class MemoryDB:
             count = sync.retire(db, peer)
         if count:
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
         return count
 
     @telemetry.measured
@@ -219,6 +223,7 @@ class MemoryDB:
             result = sync.apply(self, db, packet, peer, secret)
         if result.removed:
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
         return result
 
     def feed_state(self) -> dict:
@@ -334,6 +339,7 @@ class MemoryDB:
             result = sync.apply_entries(self, db, peer, after, entries, low, binary=payload)
         if result.removed:
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
         return result
 
     def start_maintenance(self, *, interval_s: float = 60, batch_size: int = 64) -> None:
@@ -614,6 +620,7 @@ class MemoryDB:
             )
         if count and action == "purge":
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
         return count
 
     def set_source_trust(self, source: str, trust: float) -> None:
@@ -776,6 +783,9 @@ class MemoryDB:
         """Commit a batch with a common ingestion time or roll back every write."""
         with self._transaction(admit=True) as db:
             now = self._before_write(db)
+            bulk = self._bulk_vectors(db, now, observations)
+            if bulk is not None:
+                return bulk
             keys = [
                 self._insert(db, now, None, None, **observation) for observation in observations
             ]
@@ -787,6 +797,106 @@ class MemoryDB:
                 ).fetchone()[0] != len(chunk):
                     raise retention.CapacityError("batch displaced an earlier observation")
             return keys
+
+    def _bulk_vectors(self, db, now, batch):
+        """Batch plain caption/vector writes only when no eviction can be needed."""
+        if type(batch) not in (list, tuple) or not 2 <= len(batch) <= 4096:
+            return None
+        if any(
+            age == 0
+            for age in (
+                self.policy.warm_after_s,
+                self.policy.archive_after_s,
+            )
+        ):
+            return None
+        if not all(
+            type(item) is dict
+            and {"text", "vector"} <= item.keys() <= {"text", "episode", "vector"}
+            and type(item["vector"]) in (list, tuple)
+            for item in batch
+        ):
+            return None
+        cold = self.policy.cold_after_s == 0 and self._worker is None
+        dim = len(batch[0]["vector"])
+        if not 1 <= dim <= 16384 or len(batch) * dim > 2_000_000:
+            return None
+        base = priority(0.5, 1, 0)
+        expiry = self.policy.expiry(base, now, False)
+        rows = []
+        sizes = []
+        for item in batch:
+            text = _name(item["text"], "text")
+            episode = item.get("episode")
+            if episode is not None:
+                _name(episode, "episode")
+            if len(item["vector"]) != dim:
+                return None
+            sizes.append(
+                128
+                + len(text.encode())
+                + len((episode or "").encode())
+                + len(b"textmap{}default")
+                + dim * 4
+            )
+        if (
+            db.execute("SELECT used FROM config").fetchone()[0] + sum(sizes)
+            > self.policy.budget_bytes
+        ):
+            return None
+        self._dimensions("default", dim, create=True)
+        pack = getattr(self._native, "pack_batch", None)
+        if pack:
+            vectors = [tuple(map(float, item["vector"])) for item in batch]
+            blobs = pack(vectors, [math.hypot(*v) for v in vectors])
+        else:
+            blobs = [codec.pack(codec.normalize(item["vector"])) for item in batch]
+        for item, size, blob in zip(batch, sizes, blobs):
+            if cold:
+                blob = codec.quantize(blob)
+                size -= 3 * dim
+            rows.append(
+                (
+                    item["text"],
+                    now,
+                    item.get("episode"),
+                    now,
+                    base,
+                    expiry,
+                    blob,
+                    size,
+                    cold,
+                    2 if cold else 0,
+                )
+            )
+        prev = db.execute("SELECT coalesce(max(id),0) FROM memories").fetchone()[0]
+        db.executemany(
+            """INSERT INTO memories
+            (text,modality,observed,frame,episode,metadata,active,confidence,importance,pinned,touched,base,expires,space,vector,size,source,cold,stage)
+            VALUES (?,'text',?,'map',?,'{}',1,1,0.5,0,?,?,?,'default',?,?,'default',?,?)""",
+            rows,
+        )
+        keys = [
+            r[0] for r in db.execute("SELECT id FROM memories WHERE id>? ORDER BY id", (prev,))
+        ]
+        if len(keys) != len(rows):
+            raise RuntimeError("unexpected batch size")
+        # FTS5 flushes pending rows at statement boundaries. Insert whole
+        # blocks while remaining below SQLite's legacy parameter limit.
+        for offset in range(0, len(keys), 400):
+            group = keys[offset : offset + 400]
+            marks = ",".join(["(?,?)"] * len(group))
+            words = []
+            checks = []
+            for key, row in zip(group, rows[offset : offset + 400]):
+                words.extend((key, codec.tokens(row[0])))
+                checks.extend((key, codec.content_digest("{}", row[6])))
+            db.execute(f"INSERT INTO words(rowid,body) VALUES {marks}", words)
+            db.execute(f"INSERT INTO content_checks VALUES {marks}", checks)
+        retention.maintain(
+            db, self.policy, now, writing=keys[-1], defer=self._worker is not None
+        )
+        return keys
 
     def _insert(
         self,
@@ -962,7 +1072,7 @@ class MemoryDB:
             position=None if row["x"] is None else (row["x"], row["y"], row["z"]),
             frame=row["frame"],
             episode=row["episode"],
-            metadata=json.loads(row["metadata"]),
+            metadata={} if row["metadata"] == "{}" else json.loads(row["metadata"]),
             fact=row["fact"],
             current=bool(row["is_current"]),
             confidence=row["confidence"],
@@ -1001,6 +1111,57 @@ class MemoryDB:
         ef_search: int = 512,
     ) -> list[Memory]:
         """Intersect filters and return top hits. Time and Euclidean radius are inclusive."""
+        return self._search(
+            text,
+            vector=vector,
+            space=space,
+            near=near,
+            radius=radius,
+            frame=frame,
+            since=since,
+            until=until,
+            fact=fact,
+            modality=modality,
+            episode=episode,
+            history=history,
+            limit=limit,
+            reinforce=reinforce,
+            approximate=approximate,
+            ef_search=ef_search,
+            ids_only=False,
+        )
+
+    @telemetry.measured
+    def search_ids(
+        self, text: str | None = None, *, ef_search: int = 32, **filters
+    ) -> list[int]:
+        """Rank without hydration or reinforcement. Pass approximate=True to use HNSW."""
+        return self._search(
+            text, reinforce=False, ids_only=True, ef_search=ef_search, **filters
+        )
+
+    def _search(
+        self,
+        text: str | None = None,
+        *,
+        ids_only: bool,
+        vector: Iterable[float] | None = None,
+        space: str = "default",
+        near: Point | None = None,
+        radius: float | None = None,
+        frame: str = "map",
+        since: float | None = None,
+        until: float | None = None,
+        fact: str | None = None,
+        modality: str | None = None,
+        episode: str | None = None,
+        history: bool = False,
+        limit: int = 10,
+        reinforce: bool | None = None,
+        approximate: bool = False,
+        ef_search: int = 512,
+    ) -> list[Memory] | list[int]:
+        """Intersect filters and return top hits. Time and Euclidean radius are inclusive."""
         if reinforce is None:
             reinforce = not self._read_only
         if type(approximate) is not bool:
@@ -1019,6 +1180,53 @@ class MemoryDB:
             until = finite(until, "until")
         if since is not None and until is not None and since > until:
             raise ValueError("since cannot exceed until")
+
+        # A warm immutable scan already includes dimension and visibility checks.
+        # Linearize this read at data_version, with no further SQLite reads.
+        now = None
+        scan_cache = self._scan
+        if (
+            ids_only
+            and approximate
+            and limit <= ef_search
+            and not history
+            and not reinforce
+            and text is near is episode is since is until is modality is fact is None
+            and self.limits.index_bytes is None
+            and type(space) is str
+            and type(vector) in (list, tuple)
+            and hasattr(scan_cache.buffer, "ann_ids")
+            and not self._db.in_transaction
+        ):
+            vector = tuple(map(float, vector))
+            norm = math.hypot(*vector)
+            now = finite(self._clock(), "clock")
+            index = self._indexes.get(space)
+            if (
+                index
+                and index.count > ef_search
+                and norm
+                and math.isfinite(norm)
+                and scan_cache.start <= now < scan_cache.deadline
+                and scan_cache.key
+                == (
+                    space,
+                    None,
+                    len(vector),
+                    self._db.total_changes,
+                    self._db.execute("PRAGMA data_version").fetchone()[0],
+                )
+            ):
+                return scan_cache.buffer.ann_ids(
+                    index.graph,
+                    vector,
+                    norm,
+                    now,
+                    self.policy.half_life_s,
+                    limit,
+                    ef_search,
+                    index.cutoff,
+                )
 
         clauses = []
         args = []
@@ -1051,7 +1259,8 @@ class MemoryDB:
             args.append(space)
 
         with self._transaction(write=reinforce) as db:
-            now = finite(self._clock(), "clock")
+            if now is None:
+                now = finite(self._clock(), "clock")
             clauses.append("(expires IS NULL OR expires>?)")
             args.append(now)
             if not history:
@@ -1062,8 +1271,33 @@ class MemoryDB:
             index = self._indexes.get(space) if approximate else None
             if approximate and index is None:
                 raise RuntimeError("call build_vector_index(space) before approximate search")
+            scan = None
+            if (
+                query
+                and (
+                    not approximate
+                    or episode is not None
+                    or hasattr(self._native, "SCAN_SHORTLIST")
+                )
+                and not reinforce
+                and not history
+                and all(v is None for v in (text, near, since, until, modality, fact))
+                and self.limits.index_bytes is None
+                and hasattr(self._native, "Scan")
+            ):
+                scan = self._scan.get(
+                    db,
+                    self._native,
+                    space,
+                    len(query),
+                    now,
+                    episode,
+                    clustered=approximate and episode is None,
+                )
             winners = retrieval.top_k(
                 db,
+                scan=scan,
+                shortlist=episode is None,
                 where=" AND ".join(clauses),
                 history=history,
                 args=args,
@@ -1076,7 +1310,10 @@ class MemoryDB:
                 native=self._native,
                 index=index,
                 ef_search=ef_search,
+                ids_only=ids_only,
             )
+            if ids_only:
+                return winners
             hits = [self._snapshot(row, now, sim) for row, sim in winners]
             if reinforce:
                 for item in hits:
@@ -1126,6 +1363,7 @@ class MemoryDB:
             count = security.purge(db, key)
         if count:
             self._indexes.clear()
+            self._scan = retrieval.ScanCache()
         return count
 
     @telemetry.measured
