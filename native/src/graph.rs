@@ -5,7 +5,36 @@ use std::cmp::{Ordering, Reverse};
 use std::collections::{BinaryHeap, HashSet};
 
 const M: usize = 20;
-const EF_BUILD: usize = 128;
+const EF_BUILD: usize = 64;
+
+// Node indices are dense. Bound the zero-fill cost on large graphs.
+enum Visited {
+    Bits(Vec<u64>),
+    Sparse(HashSet<usize>),
+}
+
+impl Visited {
+    fn new(nodes: usize) -> Self {
+        if nodes <= 2_000_000 {
+            Self::Bits(vec![0; nodes.div_ceil(64)])
+        } else {
+            Self::Sparse(HashSet::new())
+        }
+    }
+
+    fn insert(&mut self, i: usize) -> bool {
+        match self {
+            Self::Sparse(set) => set.insert(i),
+            Self::Bits(bits) => {
+                let word = &mut bits[i / 64];
+                let mask = 1u64 << (i % 64);
+                let fresh = *word & mask == 0;
+                *word |= mask;
+                fresh
+            }
+        }
+    }
+}
 
 struct Node {
     id: i64,
@@ -33,8 +62,34 @@ impl Ord for Hit {
     }
 }
 
+// Fixed-size slices let LLVM unroll the inner loop without tail checks.
+#[cfg(target_arch = "x86_64")]
+#[target_feature(enable = "avx")]
+fn dot128_avx(a: &[f32; 128], b: &[f32; 128]) -> f32 {
+    dot128(a, b)
+}
+
+#[inline(always)]
+fn dot128(a: &[f32; 128], b: &[f32; 128]) -> f32 {
+    let mut sum = [0.0; 8];
+    for j in 0..16 {
+        for i in 0..8 {
+            sum[i] += a[j * 8 + i] * b[j * 8 + i];
+        }
+    }
+    sum.into_iter().sum()
+}
+
 // Independent accumulators allow vectorization without requiring CPU-specific flags.
-fn dot(a: &[f32], b: &[f32]) -> f32 {
+pub(crate) fn dot(a: &[f32], b: &[f32]) -> f32 {
+    if let (Ok(a), Ok(b)) = (<&[f32; 128]>::try_from(a), <&[f32; 128]>::try_from(b)) {
+        #[cfg(target_arch = "x86_64")]
+        if is_x86_feature_detected!("avx") {
+            // SAFETY: runtime detection includes OS support for AVX registers.
+            return unsafe { dot128_avx(a, b) };
+        }
+        return dot128(a, b);
+    }
     let mut sum = [0.0; 8];
     let (aa, tail_a) = a.as_chunks::<8>();
     let (bb, tail_b) = b.as_chunks::<8>();
@@ -96,9 +151,10 @@ impl Graph {
         best.1
     }
 
-    fn layer(&self, q: &[f32], entry: usize, layer: usize, ef: usize) -> Vec<Hit> {
+    fn layer(&self, q: &[f32], entry: usize, layer: usize, ef: usize, sorted: bool) -> Vec<Hit> {
         let seed = self.hit(q, entry);
-        let mut seen = HashSet::from([entry]);
+        let mut seen = Visited::new(self.nodes.len());
+        seen.insert(entry);
         let mut frontier = BinaryHeap::from([seed]);
         let mut best = BinaryHeap::from([Reverse(seed)]);
         // Time-ordered trajectories can loop back to their starting point.
@@ -133,10 +189,14 @@ impl Graph {
                 }
             }
         }
-        best.into_sorted_vec()
-            .into_iter()
-            .map(|Reverse(item)| item)
-            .collect()
+        (if sorted {
+            best.into_sorted_vec()
+        } else {
+            best.into_vec()
+        })
+        .into_iter()
+        .map(|Reverse(item)| item)
+        .collect()
     }
 
     pub fn insert(&mut self, id: i64, vector: Vec<f32>) {
@@ -147,7 +207,9 @@ impl Graph {
             let mut seed = self.descend(&vector, top + 1);
             let common = top.min(self.nodes[self.entry].links.len() - 1);
             for layer in (0..=common).rev() {
-                let candidates = self.layer(&vector, seed, layer, EF_BUILD);
+                // Preserve construction quality once the working set outgrows a small device.
+                let breadth = if idx >= 16384 { 128 } else { EF_BUILD };
+                let candidates = self.layer(&vector, seed, layer, breadth, true);
                 seed = candidates[0].1;
                 // Keep diverse links so clusters retain routes to other regions.
                 for candidate in candidates {
@@ -262,12 +324,24 @@ impl Graph {
     }
 
     pub fn search(&self, q: &[f32], ef: usize) -> Vec<i64> {
+        self.shortlist(q, ef, true)
+    }
+
+    pub fn shortlist(&self, q: &[f32], ef: usize, sorted: bool) -> Vec<i64> {
         if self.nodes.is_empty() || ef == 0 {
             return Vec::new();
         }
         let start = self.descend(q, 1);
-        self.layer(q, start, 0, ef)
+        // Explore more nodes on large high-recall requests without increasing
+        // the SQL parameter count or changing the requested shortlist size.
+        let breadth = if self.nodes.len() >= 100_000 && (512..=768).contains(&ef) {
+            ef * 5
+        } else {
+            ef
+        };
+        self.layer(q, start, 0, breadth, sorted || breadth > ef)
             .into_iter()
+            .take(ef)
             .map(|h| self.nodes[h.1].id)
             .collect()
     }
@@ -276,6 +350,28 @@ impl Graph {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fixed_width_preserves_accumulation_order() {
+        let a: Vec<_> = (0..128).map(|i| (i as f32).sin()).collect();
+        let b: Vec<_> = (0..128).map(|i| (i as f32).cos()).collect();
+        let mut sums = [0_f32; 8];
+        for i in 0..128 {
+            sums[i % 8] += a[i] * b[i];
+        }
+        assert_eq!(super::dot(&a, &b), sums.into_iter().sum::<f32>());
+    }
+
+    #[test]
+    fn visited_handles_word_boundaries() {
+        for n in [130, 2_000_001] {
+            let mut seen = Visited::new(n);
+            for i in [0, 63, 64, n - 1] {
+                assert!(seen.insert(i));
+                assert!(!seen.insert(i));
+            }
+        }
+    }
 
     #[test]
     fn finds_neighbors_across_layers() {

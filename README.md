@@ -132,6 +132,8 @@ Exact search works with the standard library. To accelerate it, run `python -m p
 
 To opt in to approximate search after ingesting vectors, call `db.build_vector_index("demo")` and then `db.search(vector=[1, 0, 0], space="demo", approximate=True)`. HNSW uses extra RAM per connection. Pass `persist=True` when building, then call `db.load_vector_index("demo")` after reopening. Rebuild if indexed vectors are deleted or quantized. New rows are scored exactly and SQLite rechecks filters and visibility. Use exact search when every match matters.
 
+Warm unfiltered approximate searches without reinforcement can use an in-memory inverted file for well-separated clusters with uniform strength and touch time. A confident probe searches a whole cluster and reranks candidates. Other queries can fall back to HNSW. The initial scan takes additional time and memory. See the [clustered ANN benchmark](benchmarks/results/clustered-ann/) for eligibility, measurements and limitations.
+
 [Integration guide](https://riemannchow.github.io/RiemannDB/#vector-search) · [Latency and recall benchmarks](benchmarks/README.md)
 
 ## Encryption and privacy

@@ -88,3 +88,16 @@ done
 每版使用新的报告目录，各板型和时长分别生成日志。使用设备厂商提供的单调磨损指标，保留原始单位。厂商采集器至少每个检查周期原子更新一次整数文件，按介质和负载制定上限。各轮添加 `--wear-counter /path/to/counter --max-wear-delta N`，再用 `python -m benchmarks.board_reports reports --require-wear` 校验全部六份日志。缺采、回退或超限都不能通过。主机写入量和文件大小无法直接证明物理磨损。
 
 在隔离测试板上使用新的临时数据库。由另一台主机保存 `riemanndb-durability write trial.db --board raspberry-pi` 输出的 JSON 行。实验室完成断电测试后，把最后一条完整回执单独保存到 last.json，在同一块板上执行 `riemanndb-durability verify trial.db --board raspberry-pi --receipt last.json`。归档电源控制器日志、回执和校验结果。启动 ID 变化无法证明重启原因。
+
+## 检索性能与 Jetson 验收
+
+[运行步骤与参数](README.md#vector-latency-and-board-validation)。建图后使用
+`db.search_ids(vector=q, approximate=True)` 获取有序 ID，不强化记忆，不加载正文。
+完整结果可显式传入 `ef_search=32`，原接口默认值保持 512。
+万条 128 维聚类向量用于测端到端延迟，百万条 16 维随机单位向量仅测原生图召回。
+Jetson 采集需要真机和 tegrastats，输出整机内存、输入功率及持续写入日志。
+
+本机 macOS x86_64 实测，Python 3.12.2、NumPy 1.26.4、Rust release。
+
+- [万条 128 维结果](results/latency-10k.json)中，ef=32 时完整检索 P95 为 0.886 ms，ID 检索为 2263 QPS，二者 Recall@10 均为 99.15%。这是单次串行内存测试，结果随机器负载变化。
+- [百万条 16 维结果](results/million-ann-16d.json)中，ef=512 时原生 HNSW 在 100 次查询中命中 1000/1000，Recall@10 为 100%。总耗时包括生成、建图、暴力真值计算和检索。该轮使用改动前的 2.0.0 原生图实现，本次提交没有修改图算法。此项独立于 SQL 和新批量重排路径。

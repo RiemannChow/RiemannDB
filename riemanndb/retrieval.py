@@ -114,18 +114,25 @@ def build(
         "SELECT id,vector FROM memories NOT INDEXED WHERE space=? AND id<=? ORDER BY id",
         (space, cutoff),
     )
+    chunks = None
+    if load:
+        chunks = db.execute(
+            "SELECT seq,links FROM graph_chunks WHERE space=? ORDER BY seq", (space,)
+        )
+    # Avoid wrapping every vector in sqlite3.Row on drivers with cursor factories.
+    tuples = hasattr(rows, "row_factory")
+    if tuples:
+        rows.row_factory = None
     offset = seq = 0
     while batch := rows.fetchmany(128):
-        pairs = [(r[0], r[1]) for r in batch]
+        pairs = batch if tuples else [(r[0], r[1]) for r in batch]
         if load:
             if offset + len(batch) > count:
                 raise ValueError("invalid vector index count")
-            entry = db.execute(
-                "SELECT links FROM graph_chunks WHERE space=? AND seq=?", (space, seq)
-            ).fetchone()
-            if not entry:
+            entry = chunks.fetchone()
+            if not entry or entry[0] != seq:
                 raise ValueError("incomplete vector index")
-            links = entry[0]
+            links = entry[1]
             graph.restore_chunk(pairs, links)
             topology.update(links)
         else:
@@ -143,13 +150,68 @@ def build(
             topology.update(links)
     digest.update(topology.digest())
     if load:
-        if offset != count or digest.digest() != expected:
+        if chunks.fetchone() or offset != count or digest.digest() != expected:
             raise ValueError("stale or damaged vector index; rebuild it")
         graph.finish_restore()
     topology = hashlib.sha256()
     if persist:
         db.execute("UPDATE graph_cache SET digest=? WHERE space=?", (digest.digest(), space))
     return Index(graph, cutoff, count, reserved)
+
+
+class ScanCache:
+    """One immutable, bounded scan per connection. Never cache claim visibility."""
+
+    def __init__(self):
+        self.key = None
+        self.buffer = None
+        self.pending = None
+
+    def get(self, db, native, space, dim, now, episode, clustered=False):
+        key = (
+            space,
+            episode,
+            dim,
+            db.total_changes,
+            db.execute("PRAGMA data_version").fetchone()[0],
+        )
+        if self.key == key and self.start <= now < self.deadline:
+            return self.buffer
+        if self.pending != key:
+            self.pending = key
+            return None
+        self.buffer = None
+        self.key = None
+        self.start = now
+        self.deadline = math.inf
+        cap = min(16384, 8 * 1024 * 1024 // (4 * dim + 48))
+        where = "space=?" if episode is None else "space=? AND episode=?"
+        params = (space,) if episode is None else (space, episode)
+        if db.execute(
+            f"SELECT 1 FROM memories WHERE {where} LIMIT 1 OFFSET ?", (*params, cap)
+        ).fetchone():
+            self.key = key
+            return None
+        rows = []
+        for row in db.execute(
+            f"""SELECT id,observed,base,touched,vector,expires,modality
+                FROM memories WHERE {where} AND active=1 ORDER BY id""",
+            params,
+        ):
+            if row[6] == "claim":
+                self.key = key
+                return None
+            if row[5] is not None:
+                if row[5] <= now:
+                    continue
+                self.deadline = min(self.deadline, row[5])
+            rows.append(row[:5])
+        if clustered and hasattr(native.Scan, "ann_rank"):
+            self.buffer = native.Scan(dim, rows, True)
+        else:
+            self.buffer = native.Scan(dim, rows)
+        self.key = key
+        return self.buffer
 
 
 def score(strength: float, similarity: float | None) -> float:
@@ -173,13 +235,17 @@ def top_k(
     native: ModuleType | None,
     index: Index | None,
     ef_search: int,
-) -> list[tuple[sqlite3.Row, float | None]]:
+    ids_only: bool = False,
+    scan=None,
+    shortlist=False,
+) -> list[tuple[sqlite3.Row, float | None]] | list[int]:
     """Rank lightweight rows, fetching descriptions and metadata only for the winners."""
     fields = "id,observed,base,touched"
+    rank = getattr(native, "rank_batch", None) if query else None
+    if query:
+        fields += ",vector" if rank else ",vector,cold"
     if near is not None:
         fields += ",x,y,z"
-    if query:
-        fields += ",vector,cold"
     sql = f"SELECT {fields} FROM memories"
 
     def candidates(rows):
@@ -189,6 +255,9 @@ def top_k(
                     r for r in batch if math.dist(near, (r["x"], r["y"], r["z"])) <= radius
                 ]
             if not batch:
+                continue
+            if rank:
+                yield from rank(query, [r[:5] for r in batch], now, policy.half_life_s, limit)
                 continue
             if query and native:
                 similarities = native.cosines(query, [r["vector"] for r in batch])
@@ -201,7 +270,7 @@ def top_k(
                 yield score(strength, similarity), row["observed"], row["id"], similarity
 
     best = []
-    if index and index.count > ef_search and limit <= ef_search:
+    if scan is None and index and index.count > ef_search and limit <= ef_search:
         # AUTOINCREMENT means later inserts have strictly larger IDs. Recheck
         # all predicates on the graph candidates AND score every newer row.
         ids = index.graph.candidates(query, ef_search)
@@ -212,10 +281,38 @@ def top_k(
         )
         rows = db.execute(plan, [*ids, *args, index.cutoff, *args])
         best = heapq.nlargest(limit, candidates(rows))
-    if len(best) < limit:
+    if scan is not None:
+        args_rank = (query, now, policy.half_life_s, min(limit, 16384))
+        if (
+            shortlist
+            and index
+            and index.count > ef_search
+            and limit <= ef_search
+            and hasattr(native, "SCAN_SHORTLIST")
+        ):
+            if hasattr(scan, "ann_rank"):
+                best = scan.ann_rank(
+                    index.graph,
+                    query,
+                    1.0,
+                    now,
+                    policy.half_life_s,
+                    limit,
+                    ef_search,
+                    index.cutoff,
+                )
+            else:
+                best = scan.rank(
+                    *args_rank, (index.graph.candidates(query, ef_search), index.cutoff)
+                )
+        else:
+            best = scan.rank(*args_rank)
+    elif len(best) < limit:
         # Narrow filters, expiration or deletion may exhaust an ANN shortlist.
         rows = db.execute(f"{sql} WHERE {where}", args)
         best = heapq.nlargest(limit, candidates(rows))
+    if ids_only:
+        return [entry[2] for entry in best]
     result = []
     for start in range(0, len(best), 256):
         chunk = best[start : start + 256]
@@ -224,7 +321,9 @@ def top_k(
         current = intelligence.CURRENT if history else "1"
         params = [now, now, now] if history else []
         rows = db.execute(
-            f"SELECT *,{current} AS is_current FROM memories WHERE id IN ({marks})",
+            f"""SELECT id,text,modality,observed,x,y,z,frame,episode,metadata,fact,
+                confidence,importance,pinned,hits,space,cold,size,stage,source,base,touched,
+                {current} AS is_current FROM memories WHERE id IN ({marks})""",
             [*params, *(entry[2] for entry in chunk)],
         )
         by_id = {r["id"]: r for r in rows}
