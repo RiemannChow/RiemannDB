@@ -238,6 +238,7 @@ riemanndb-device --directory . --profile auto</code></pre>
 <p>回调将消息放入有界队列。写入批量根据负载调整。待写图像总量在通用和树莓派配置下最多 32 MiB，Jetson 配置下最多 64 MiB。队列满时丢弃新消息，每 5 秒输出入队、处理、丢弃、无效和拒绝计数。正常退出会等待队列写完，突然掉电会丢失尚未提交的消息。<a href="https://github.com/RiemannChow/RiemannDB/tree/main/integrations/ros2">查看 ROS 2 包、配置和测试 ↗</a></p>
 </section>
 <section id="api">
+<p><a href="reference.html">搜索 SDK 方法与命令行参数 →</a></p>
 <div class="kicker">指南 &nbsp;/&nbsp; 06</div>
 <h2>Python API 参考</h2>
 <p>模块 <code>riemanndb</code> 导出 <code>MemoryDB</code>、<code>Memory</code>、<code>Policy</code> 和 <code>CapacityError</code>。查看 <a href="https://github.com/RiemannChow/RiemannDB/blob/main/riemanndb/database.py">完整函数签名 ↗</a></p>

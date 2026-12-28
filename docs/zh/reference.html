@@ -1,0 +1,475 @@
+<!doctype html><html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API 与命令行参考 · RiemannDB</title><link rel="stylesheet" href="../style.css">
+<style>main{padding:3rem 0}pre{white-space:pre-wrap;background:#eff0e9}summary{cursor:pointer;font-family:monospace}input{padding:12px;width:100%}</style>
+<main class="wrap"><a href="index.html">← RiemannDB</a> · <a href="#cli">CLI</a>
+<h2>API 与命令行参考</h2><p>搜索方法名或命令。展开查看原始英文签名、参数与帮助。查询默认强化记忆，检查时传入 reinforce=False。</p><input type="search" aria-label="API 与命令行参考" placeholder="MemoryDB.search">
+<details id="Candidate"><summary>Candidate</summary><pre>Candidate(value: &#x27;str&#x27;, confidence: &#x27;float&#x27;, votes: &#x27;int&#x27;, evidence: &#x27;tuple[Evidence, ...]&#x27;) -&gt; None</pre><p>Candidate(value: &#x27;str&#x27;, confidence: &#x27;float&#x27;, votes: &#x27;int&#x27;, evidence: &#x27;tuple[Evidence, ...]&#x27;)</p></details>
+<details id="CapacityError"><summary>CapacityError</summary><pre>CapacityError</pre><p>The write cannot fit within the configured limits.</p></details>
+<details id="EncryptionError"><summary>EncryptionError</summary><pre>EncryptionError</pre><p>Encrypted storage could not be initialized. Never retry as plaintext.</p></details>
+<details id="EventConflictError"><summary>EventConflictError</summary><pre>EventConflictError</pre><p>This event key belongs to a different observation.</p></details>
+<details id="EventGoneError"><summary>EventGoneError</summary><pre>EventGoneError</pre><p>A retry arrived for an event that is no longer retained.</p></details>
+<details id="Evidence"><summary>Evidence</summary><pre>Evidence(id: &#x27;int&#x27;, source: &#x27;str | None&#x27;, observed_at: &#x27;float&#x27;, confidence: &#x27;float&#x27;, trust: &#x27;float&#x27;, parents: &#x27;tuple[int, ...]&#x27;, subject: &#x27;str | None&#x27;, property: &#x27;str | None&#x27;, value: &#x27;str | None&#x27;, valid_until: &#x27;float | None&#x27;, current: &#x27;bool&#x27;) -&gt; None</pre><p>Evidence(id: &#x27;int&#x27;, source: &#x27;str | None&#x27;, observed_at: &#x27;float&#x27;, confidence: &#x27;float&#x27;, trust: &#x27;float&#x27;, parents: &#x27;tuple[int, ...]&#x27;, subject: &#x27;str | None&#x27;, property: &#x27;str | None&#x27;, value: &#x27;str | None&#x27;, valid_until: &#x27;float | None&#x27;, current: &#x27;bool&#x27;)</p></details>
+<p>FORMAT_VERSION = 7</p>
+<details id="FrameStore"><summary>FrameStore</summary><pre>FrameStore(path, *, secret, encryption_key=None, max_bytes=134217728)</pre><p>Single-transfer spool. Persist only authenticated wire frames, never keys.</p></details>
+<details id="FrameStore.append"><summary>FrameStore.append</summary><pre>FrameStore.append(self, frames)</pre><p>Commit a received range atomically. Resume from the committed offset.</p></details>
+<details id="FrameStore.blocks"><summary>FrameStore.blocks</summary><pre>FrameStore.blocks(self)</pre><p></p></details>
+<details id="FrameStore.frames"><summary>FrameStore.frames</summary><pre>FrameStore.frames(self, offset=0)</pre><p></p></details>
+<details id="FrameStore.offset"><summary>FrameStore.offset</summary><pre>FrameStore.offset</pre><p></p></details>
+<details id="IntegrityError"><summary>IntegrityError</summary><pre>IntegrityError</pre><p>A RiemannDB invariant failed. Preserve the original before attempting repair.</p></details>
+<details id="Memory"><summary>Memory</summary><pre>Memory(id: &#x27;int&#x27;, text: &#x27;str&#x27;, modality: &#x27;str&#x27;, observed_at: &#x27;float&#x27;, position: &#x27;Point | None&#x27;, frame: &#x27;str&#x27;, episode: &#x27;str | None&#x27;, metadata: &#x27;dict[str, Any]&#x27;, fact: &#x27;str | None&#x27;, current: &#x27;bool&#x27;, confidence: &#x27;float&#x27;, importance: &#x27;float&#x27;, pinned: &#x27;bool&#x27;, hits: &#x27;int&#x27;, strength: &#x27;float&#x27;, score: &#x27;float&#x27;, similarity: &#x27;float | None&#x27;, space: &#x27;str | None&#x27;, cold: &#x27;bool&#x27;, size_bytes: &#x27;int&#x27;, tier: &#x27;str&#x27; = &#x27;hot&#x27;, source: &#x27;str | None&#x27; = None) -&gt; None</pre><p>Search snapshot, before optional reinforcement. Media is loaded separately.</p></details>
+<details id="MemoryDB"><summary>MemoryDB</summary><pre>MemoryDB(path: &#x27;str | Path&#x27;, *, policy: &#x27;Policy | None&#x27; = None, backend: &#x27;str&#x27; = &#x27;auto&#x27;, limits: &#x27;ResourceLimits | None&#x27; = None, key: &#x27;bytes | None&#x27; = None, read_only: &#x27;bool&#x27; = False, auto_migrate: &#x27;bool&#x27; = True, clock: &#x27;Callable[[], float]&#x27; = &lt;built-in function time&gt;)</pre><p>One connection per thread. Use as a context manager to close on exit.</p></details>
+<details id="MemoryDB.acknowledge"><summary>MemoryDB.acknowledge</summary><pre>MemoryDB.acknowledge(self, receiver: &#x27;str&#x27;, cursor: &#x27;int&#x27;) -&gt; &#x27;None&#x27;</pre><p>Register each receiver at zero. Advance only from its durable cursor.</p></details>
+<details id="MemoryDB.apply_changes"><summary>MemoryDB.apply_changes</summary><pre>MemoryDB.apply_changes(self, packet: &#x27;bytes&#x27;, *, peer: &#x27;str&#x27;, secret: &#x27;bytes&#x27;) -&gt; &#x27;sync.SyncResult&#x27;</pre><p>Verify and apply a trusted peer&#x27;s packet and cursor in one transaction.</p></details>
+<details id="MemoryDB.apply_chunks"><summary>MemoryDB.apply_chunks</summary><pre>MemoryDB.apply_chunks(self, chunks: &#x27;Iterable[bytes]&#x27;, *, peer: &#x27;str&#x27;, secret: &#x27;bytes&#x27;, encryption_key: &#x27;bytes | None&#x27; = None, max_bytes: &#x27;int&#x27; = 134217728) -&gt; &#x27;sync.SyncResult&#x27;</pre><p>Authenticate and assemble one complete entry before taking the writer lock.</p></details>
+<details id="MemoryDB.associated"><summary>MemoryDB.associated</summary><pre>MemoryDB.associated(self, key: &#x27;int&#x27;, *, window_s: &#x27;float&#x27; = 1, limit: &#x27;int&#x27; = 10) -&gt; &#x27;list[Memory]&#x27;</pre><p>Nearest valid records of other modalities within the same episode.</p></details>
+<details id="MemoryDB.backend"><summary>MemoryDB.backend</summary><pre>MemoryDB.backend</pre><p>The active exact-scoring backend.</p></details>
+<details id="MemoryDB.backup"><summary>MemoryDB.backup</summary><pre>MemoryDB.backup(self, destination: &#x27;str | Path&#x27;, *, key: &#x27;bytes | None&#x27; = None) -&gt; &#x27;Path&#x27;</pre><p>Publish a verified snapshot without replacing an existing path.</p></details>
+<details id="MemoryDB.build_vector_index"><summary>MemoryDB.build_vector_index</summary><pre>MemoryDB.build_vector_index(self, space: &#x27;str&#x27; = &#x27;default&#x27;, *, persist: &#x27;bool&#x27; = False) -&gt; &#x27;int&#x27;</pre><p>Build HNSW and optionally store the topology in the same database.</p></details>
+<details id="MemoryDB.check_integrity"><summary>MemoryDB.check_integrity</summary><pre>MemoryDB.check_integrity(self) -&gt; &#x27;bool&#x27;</pre><p>Run full checks. Raise on corruption, including index or payload mismatch.</p></details>
+<details id="MemoryDB.claim"><summary>MemoryDB.claim</summary><pre>MemoryDB.claim(self, subject: &#x27;str&#x27;, property: &#x27;str&#x27;, value: &#x27;str&#x27;, *, source: &#x27;str&#x27;, confidence: &#x27;float&#x27;, observed_at: &#x27;float | None&#x27; = None, valid_for_s: &#x27;float | None&#x27; = None, evidence: &#x27;Iterable[int]&#x27; = (), event_id: &#x27;str | None&#x27; = None, importance: &#x27;float&#x27; = 0.5, pinned: &#x27;bool&#x27; = False) -&gt; &#x27;int&#x27;</pre><p>Record a structured assertion and link it to prior local evidence.</p></details>
+<details id="MemoryDB.close"><summary>MemoryDB.close</summary><pre>MemoryDB.close(self) -&gt; &#x27;None&#x27;</pre><p></p></details>
+<details id="MemoryDB.compact"><summary>MemoryDB.compact</summary><pre>MemoryDB.compact(self) -&gt; &#x27;None&#x27;</pre><p>Rebuild the SQLite file to return free pages to disk. Requires temporary space.</p></details>
+<details id="MemoryDB.consolidate"><summary>MemoryDB.consolidate</summary><pre>MemoryDB.consolidate(self, episode: &#x27;str&#x27;, subject: &#x27;str&#x27;, property: &#x27;str&#x27;, *, min_sources: &#x27;int&#x27; = 2, valid_for_s: &#x27;float | None&#x27; = None) -&gt; &#x27;int | None&#x27;</pre><p>Record a consensus claim from each source&#x27;s latest labeled observation.</p></details>
+<details id="MemoryDB.drop_vector_index"><summary>MemoryDB.drop_vector_index</summary><pre>MemoryDB.drop_vector_index(self, space: &#x27;str&#x27; = &#x27;default&#x27;, *, persistent: &#x27;bool&#x27; = False) -&gt; &#x27;bool&#x27;</pre><p>Release this connection&#x27;s graph. Optionally also remove the saved cache.</p></details>
+<details id="MemoryDB.export_changes"><summary>MemoryDB.export_changes</summary><pre>MemoryDB.export_changes(self, *, after: &#x27;int&#x27;, secret: &#x27;bytes&#x27;, limit: &#x27;int&#x27; = 64, max_bytes: &#x27;int&#x27; = 33554432) -&gt; &#x27;bytes | None&#x27;</pre><p>Emit an authenticated plaintext packet, or None when caught up.</p></details>
+<details id="MemoryDB.export_chunks"><summary>MemoryDB.export_chunks</summary><pre>MemoryDB.export_chunks(self, *, after: &#x27;int&#x27;, secret: &#x27;bytes&#x27;, encryption_key: &#x27;bytes | None&#x27; = None, chunk_bytes: &#x27;int&#x27; = 262144, max_bytes: &#x27;int&#x27; = 134217728)</pre><p>Snapshot one feed entry, then stream authenticated frames outside the lock.</p></details>
+<details id="MemoryDB.extend_vector_index"><summary>MemoryDB.extend_vector_index</summary><pre>MemoryDB.extend_vector_index(self, space: &#x27;str&#x27; = &#x27;default&#x27;, *, batch: &#x27;int&#x27; = 128) -&gt; &#x27;int&#x27;</pre><p>Append at most batch rows to a live HNSW graph. Persisted snapshots stay immutable.</p></details>
+<details id="MemoryDB.feed_state"><summary>MemoryDB.feed_state</summary><pre>MemoryDB.feed_state(self) -&gt; &#x27;dict&#x27;</pre><p>Exchange with an authenticated peer before choosing the next range.</p></details>
+<details id="MemoryDB.forget"><summary>MemoryDB.forget</summary><pre>MemoryDB.forget(self, key: &#x27;int&#x27;) -&gt; &#x27;bool&#x27;</pre><p>Explicit deletion also applies to pins. Never promotes an obsolete fact.</p></details>
+<details id="MemoryDB.get"><summary>MemoryDB.get</summary><pre>MemoryDB.get(self, key: &#x27;int&#x27;) -&gt; &#x27;Memory | None&#x27;</pre><p>Inspect a non-expired record by id, including history, without reinforcement.</p></details>
+<details id="MemoryDB.govern_storage"><summary>MemoryDB.govern_storage</summary><pre>MemoryDB.govern_storage(self, *, batch: &#x27;int&#x27; = 128) -&gt; &#x27;dict&#x27;</pre><p>Double the bounded maintenance pass under physical page pressure.</p></details>
+<details id="MemoryDB.health_check"><summary>MemoryDB.health_check</summary><pre>MemoryDB.health_check(self) -&gt; &#x27;dict&#x27;</pre><p>Report SQLite quick-check and runtime settings without reading media.</p></details>
+<details id="MemoryDB.load_vector_index"><summary>MemoryDB.load_vector_index</summary><pre>MemoryDB.load_vector_index(self, space: &#x27;str&#x27; = &#x27;default&#x27;) -&gt; &#x27;int&#x27;</pre><p>Verify and restore topology. Rebuild after deletion or vector changes.</p></details>
+<details id="MemoryDB.maintain"><summary>MemoryDB.maintain</summary><pre>MemoryDB.maintain(self, *, max_rows: &#x27;int | None&#x27; = None) -&gt; &#x27;dict[str, int]&#x27;</pre><p>Run the same expiration, cooling and pressure pass as a write.</p></details>
+<details id="MemoryDB.manage_episode"><summary>MemoryDB.manage_episode</summary><pre>MemoryDB.manage_episode(self, episode: &#x27;str&#x27;, action: &#x27;str&#x27;) -&gt; &#x27;int&#x27;</pre><p>Pin, release or archive local records. Purge cascades to dependent claims.</p></details>
+<details id="MemoryDB.metrics"><summary>MemoryDB.metrics</summary><pre>MemoryDB.metrics(self) -&gt; &#x27;dict&#x27;</pre><p>Take a content-free snapshot. Counters cover this connection&#x27;s lifetime.</p></details>
+<details id="MemoryDB.open_profile"><summary>MemoryDB.open_profile</summary><pre>MemoryDB.open_profile(root, profile: &#x27;str&#x27;, *, key: &#x27;bytes&#x27;, read_only: &#x27;bool&#x27; = False, **options)</pre><p>Open one independently keyed file per caller-selected profile.</p></details>
+<details id="MemoryDB.prometheus"><summary>MemoryDB.prometheus</summary><pre>MemoryDB.prometheus(self) -&gt; &#x27;str&#x27;</pre><p>Render metrics as Prometheus text. No listener or background export.</p></details>
+<details id="MemoryDB.publish"><summary>MemoryDB.publish</summary><pre>MemoryDB.publish(self, keys: &#x27;Iterable[int]&#x27;) -&gt; &#x27;int&#x27;</pre><p>Share local IDs in dependency order. Return the number newly enrolled.</p></details>
+<details id="MemoryDB.purge"><summary>MemoryDB.purge</summary><pre>MemoryDB.purge(self, key: &#x27;int&#x27;) -&gt; &#x27;int&#x27;</pre><p>Remove an observation and all dependent claims. Return the deleted row count.</p></details>
+<details id="MemoryDB.read_payload"><summary>MemoryDB.read_payload</summary><pre>MemoryDB.read_payload(self, key: &#x27;int&#x27;) -&gt; &#x27;bytes&#x27;</pre><p>Load original bytes. Return b&#x27;&#x27; for text-only records, raise KeyError if gone.</p></details>
+<details id="MemoryDB.rebuild_indexes"><summary>MemoryDB.rebuild_indexes</summary><pre>MemoryDB.rebuild_indexes(self) -&gt; &#x27;None&#x27;</pre><p>Recreate derived text and spatial indexes, rolling back on any error.</p></details>
+<details id="MemoryDB.recall"><summary>MemoryDB.recall</summary><pre>MemoryDB.recall(self, subject: &#x27;str&#x27;, property: &#x27;str&#x27;, *, min_confidence: &#x27;float&#x27; = 0.6, conflict_margin: &#x27;float&#x27; = 0.1, half_life_s: &#x27;float | None&#x27; = None, include_evidence: &#x27;bool&#x27; = False) -&gt; &#x27;intelligence.Recall&#x27;</pre><p>Resolve live claims without reinforcing observations or changing stored heads.</p></details>
+<details id="MemoryDB.remember"><summary>MemoryDB.remember</summary><pre>MemoryDB.remember(self, text: &#x27;str&#x27;, *, modality: &#x27;str&#x27; = &#x27;text&#x27;, payload: &#x27;bytes&#x27; = b&#x27;&#x27;, metadata: &#x27;dict[str, Any] | None&#x27; = None, episode: &#x27;str | None&#x27; = None, vector: &#x27;Iterable[float] | None&#x27; = None, space: &#x27;str&#x27; = &#x27;default&#x27;, observed_at: &#x27;float | None&#x27; = None, position: &#x27;Point | None&#x27; = None, frame: &#x27;str&#x27; = &#x27;map&#x27;, fact: &#x27;str | None&#x27; = None, confidence: &#x27;float&#x27; = 1, importance: &#x27;float&#x27; = 0.5, pinned: &#x27;bool&#x27; = False, source: &#x27;str&#x27; = &#x27;default&#x27;, event_id: &#x27;str | None&#x27; = None) -&gt; &#x27;int&#x27;</pre><p>Append one observation and return its durable id.
+
+A fact names a single-valued property. The largest (observed_at,
+confidence, id) wins. Late observations are kept as history.</p></details>
+<details id="MemoryDB.remember_many"><summary>MemoryDB.remember_many</summary><pre>MemoryDB.remember_many(self, observations: &#x27;Iterable[dict]&#x27;) -&gt; &#x27;list[int]&#x27;</pre><p>Commit a batch with a common ingestion time or roll back every write.</p></details>
+<details id="MemoryDB.replay_episode"><summary>MemoryDB.replay_episode</summary><pre>MemoryDB.replay_episode(self, episode: &#x27;str&#x27;, *, after: &#x27;tuple[float, int] | None&#x27; = None, limit: &#x27;int&#x27; = 100) -&gt; &#x27;list[Memory]&#x27;</pre><p>Chronological retained history. Page by the last (observed_at, id) pair.</p></details>
+<details id="MemoryDB.replica_id"><summary>MemoryDB.replica_id</summary><pre>MemoryDB.replica_id</pre><p>Feed identity. Backup and upgrade preserve it, restore starts a new feed.</p></details>
+<details id="MemoryDB.resource_usage"><summary>MemoryDB.resource_usage</summary><pre>MemoryDB.resource_usage(self) -&gt; &#x27;dict&#x27;</pre><p>Report per-connection targets, graph reservations and physical page usage.</p></details>
+<details id="MemoryDB.restore"><summary>MemoryDB.restore</summary><pre>MemoryDB.restore(backup: &#x27;str | Path&#x27;, destination: &#x27;str | Path&#x27;, *, key: &#x27;bytes | None&#x27; = None) -&gt; &#x27;Path&#x27;</pre><p>Restore with a fresh sender ID, preserving inbound cursors and the backup.</p></details>
+<details id="MemoryDB.retire_peer"><summary>MemoryDB.retire_peer</summary><pre>MemoryDB.retire_peer(self, peer: &#x27;str&#x27;) -&gt; &#x27;int&#x27;</pre><p>Permanently reject this peer and purge its imports and dependent claims.</p></details>
+<details id="MemoryDB.retire_receiver"><summary>MemoryDB.retire_receiver</summary><pre>MemoryDB.retire_receiver(self, receiver: &#x27;str&#x27;) -&gt; &#x27;None&#x27;</pre><p>Permanently remove a downstream receiver from collection decisions.</p></details>
+<details id="MemoryDB.search"><summary>MemoryDB.search</summary><pre>MemoryDB.search(self, text: &#x27;str | None&#x27; = None, *, vector: &#x27;Iterable[float] | None&#x27; = None, space: &#x27;str&#x27; = &#x27;default&#x27;, near: &#x27;Point | None&#x27; = None, radius: &#x27;float | None&#x27; = None, frame: &#x27;str&#x27; = &#x27;map&#x27;, since: &#x27;float | None&#x27; = None, until: &#x27;float | None&#x27; = None, fact: &#x27;str | None&#x27; = None, modality: &#x27;str | None&#x27; = None, episode: &#x27;str | None&#x27; = None, history: &#x27;bool&#x27; = False, limit: &#x27;int&#x27; = 10, reinforce: &#x27;bool | None&#x27; = None, approximate: &#x27;bool&#x27; = False, ef_search: &#x27;int&#x27; = 512) -&gt; &#x27;list[Memory]&#x27;</pre><p>Intersect filters and return top hits. Time and Euclidean radius are inclusive.</p></details>
+<details id="MemoryDB.search_ids"><summary>MemoryDB.search_ids</summary><pre>MemoryDB.search_ids(self, text: &#x27;str | None&#x27; = None, *, ef_search: &#x27;int&#x27; = 32, **filters) -&gt; &#x27;list[int]&#x27;</pre><p>Rank without hydration or reinforcement. Pass approximate=True to use HNSW.</p></details>
+<details id="MemoryDB.set_source_trust"><summary>MemoryDB.set_source_trust</summary><pre>MemoryDB.set_source_trust(self, source: &#x27;str&#x27;, trust: &#x27;float&#x27;) -&gt; &#x27;None&#x27;</pre><p>Persist a source weight. A change applies to existing evidence on next read.</p></details>
+<details id="MemoryDB.set_storage_budget"><summary>MemoryDB.set_storage_budget</summary><pre>MemoryDB.set_storage_budget(self, database_bytes: &#x27;int | None&#x27;, *, reserve_bytes: &#x27;int&#x27; = 0) -&gt; &#x27;None&#x27;</pre><p>Persist a shared main-file cap. None removes only the shared policy.</p></details>
+<details id="MemoryDB.start_maintenance"><summary>MemoryDB.start_maintenance</summary><pre>MemoryDB.start_maintenance(self, *, interval_s: &#x27;float&#x27; = 60, batch_size: &#x27;int&#x27; = 64) -&gt; &#x27;None&#x27;</pre><p>Offload age-based transitions to a dedicated file connection.</p></details>
+<details id="MemoryDB.stats"><summary>MemoryDB.stats</summary><pre>MemoryDB.stats(self) -&gt; &#x27;dict[str, int]&#x27;</pre><p>Resident records, including expired ones awaiting cleanup.</p></details>
+<details id="MemoryDB.stop_maintenance"><summary>MemoryDB.stop_maintenance</summary><pre>MemoryDB.stop_maintenance(self) -&gt; &#x27;None&#x27;</pre><p>Wait for any active batch and propagate background errors.</p></details>
+<details id="MemoryDB.storage_forecast"><summary>MemoryDB.storage_forecast</summary><pre>MemoryDB.storage_forecast(self, previous: &#x27;dict | None&#x27; = None) -&gt; &#x27;dict&#x27;</pre><p></p></details>
+<details id="MemoryDB.storage_report"><summary>MemoryDB.storage_report</summary><pre>MemoryDB.storage_report(self) -&gt; &#x27;dict&#x27;</pre><p>Account for all pages including indexes, guards and withdrawal metadata.</p></details>
+<details id="MemoryDB.stream_chunks"><summary>MemoryDB.stream_chunks</summary><pre>MemoryDB.stream_chunks(self, *, after: &#x27;int&#x27;, secret: &#x27;bytes&#x27;, encryption_key: &#x27;bytes | None&#x27; = None, chunk_bytes: &#x27;int&#x27; = 262144, max_bytes: &#x27;int&#x27; = 134217728)</pre><p>Stream a validated entry. Drain into a FrameStore before network I/O.</p></details>
+<details id="MemoryDB.sync_cursor"><summary>MemoryDB.sync_cursor</summary><pre>MemoryDB.sync_cursor(self, peer: &#x27;str&#x27;) -&gt; &#x27;int&#x27;</pre><p>Last durably applied sequence number for this peer, initially zero.</p></details>
+<details id="MemoryDB.sync_plan"><summary>MemoryDB.sync_plan</summary><pre>MemoryDB.sync_plan(self, state: &#x27;dict&#x27;) -&gt; &#x27;dict&#x27;</pre><p>Read-only comparison. Never authorize or retire a peer based on a report.</p></details>
+<details id="MemoryDB.trace"><summary>MemoryDB.trace</summary><pre>MemoryDB.trace(self, key: &#x27;int&#x27;) -&gt; &#x27;tuple[intelligence.Evidence, ...]&#x27;</pre><p>Read the complete evidence DAG in ID order. Missing links raise KeyError.</p></details>
+<details id="MemoryDB.upgrade"><summary>MemoryDB.upgrade</summary><pre>MemoryDB.upgrade(source: &#x27;str | Path&#x27;, destination: &#x27;str | Path&#x27;, *, key: &#x27;bytes | None&#x27; = None) -&gt; &#x27;Path&#x27;</pre><p>Upgrade a trusted file into a new verified copy without editing the source.</p></details>
+<details id="Policy"><summary>Policy</summary><pre>Policy(budget_bytes: &#x27;int&#x27; = 67108864, half_life_s: &#x27;float&#x27; = 2592000, cold_after_s: &#x27;float&#x27; = 604800, forget_below: &#x27;float&#x27; = 0.02, retry_window_s: &#x27;float&#x27; = 2592000, warm_after_s: &#x27;float | None&#x27; = None, archive_after_s: &#x27;float | None&#x27; = None) -&gt; None</pre><p>Persisted per database. Times in seconds, capacity in logical bytes.</p></details>
+<details id="Policy.expiry"><summary>Policy.expiry</summary><pre>Policy.expiry(self, base: &#x27;float&#x27;, touched: &#x27;float&#x27;, pinned: &#x27;bool&#x27;) -&gt; &#x27;float | None&#x27;</pre><p></p></details>
+<details id="Policy.strength"><summary>Policy.strength</summary><pre>Policy.strength(self, base: &#x27;float&#x27;, touched: &#x27;float&#x27;, now: &#x27;float&#x27;) -&gt; &#x27;float&#x27;</pre><p></p></details>
+<details id="Recall"><summary>Recall</summary><pre>Recall(subject: &#x27;str&#x27;, property: &#x27;str&#x27;, status: &#x27;str&#x27;, value: &#x27;str | None&#x27;, confidence: &#x27;float&#x27;, candidates: &#x27;tuple[Candidate, ...]&#x27;, excluded: &#x27;int&#x27;) -&gt; None</pre><p>Recall(subject: &#x27;str&#x27;, property: &#x27;str&#x27;, status: &#x27;str&#x27;, value: &#x27;str | None&#x27;, confidence: &#x27;float&#x27;, candidates: &#x27;tuple[Candidate, ...]&#x27;, excluded: &#x27;int&#x27;)</p></details>
+<details id="Recall.conflicting_observations"><summary>Recall.conflicting_observations</summary><pre>Recall.conflicting_observations</pre><p></p></details>
+<details id="Recall.evidence_count"><summary>Recall.evidence_count</summary><pre>Recall.evidence_count</pre><p></p></details>
+<details id="ResourceLimits"><summary>ResourceLimits</summary><pre>ResourceLimits(database_bytes: &#x27;int | None&#x27; = None, cache_bytes: &#x27;int | None&#x27; = None, index_bytes: &#x27;int | None&#x27; = None) -&gt; None</pre><p>Byte budgets for this connection. SQLite cache size is a target.</p></details>
+<details id="ResourceLimits.apply"><summary>ResourceLimits.apply</summary><pre>ResourceLimits.apply(self, db: &#x27;sqlite3.Connection&#x27;)</pre><p></p></details>
+<details id="SyncResult"><summary>SyncResult</summary><pre>SyncResult(cursor: &#x27;int&#x27;, inserted: &#x27;int&#x27; = 0, removed: &#x27;int&#x27; = 0, skipped: &#x27;int&#x27; = 0) -&gt; None</pre><p>Durable cursor to acknowledge, with counts for this transaction only.</p></details>
+<details id="connectors.Encoder"><summary>connectors.Encoder</summary><pre>connectors.Encoder(space: str, text: collections.abc.Callable[[str], collections.abc.Iterable[float]], image: collections.abc.Callable[[bytes], collections.abc.Iterable[float]] | None = None) -&gt; None</pre><p>Encoder(space: str, text: collections.abc.Callable[[str], collections.abc.Iterable[float]], image: collections.abc.Callable[[bytes], collections.abc.Iterable[float]] | None = None)</p></details>
+<details id="connectors.describe"><summary>connectors.describe</summary><pre>connectors.describe(pipeline, image, prompt)</pre><p>A local image-text-to-text pipeline, e.g. Qwen2.5-VL, and a PIL image.</p></details>
+<details id="connectors.runtime_encoder"><summary>connectors.runtime_encoder</summary><pre>connectors.runtime_encoder(session, space, tokenize, output)</pre><p>Pass a configured ONNX Runtime session (CPU, CUDA or TensorRT EP).</p></details>
+<details id="connectors.sentence_encoder"><summary>connectors.sentence_encoder</summary><pre>connectors.sentence_encoder(directory, space, *, query_prefix=&#x27;&#x27;)</pre><p>Local sentence-transformers model, e.g. BGE.</p></details>
+<details id="connectors.transcribe"><summary>connectors.transcribe</summary><pre>connectors.transcribe(model, audio, **options)</pre><p>An already loaded faster-whisper model and a local path or audio stream.</p></details>
+<details id="connectors.vision_encoder"><summary>connectors.vision_encoder</summary><pre>connectors.vision_encoder(directory, space)</pre><p>Local Hugging Face CLIP or SigLIP checkpoint.</p></details>
+<h2 id="cli">CLI</h2>
+<details><summary>riemanndb-mcp</summary><pre>usage: riemanndb-mcp [-h] [--key-file KEY_FILE] database
+
+Read-only stdio MCP tool scoped to a single local database.
+
+positional arguments:
+  database
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE
+</pre></details>
+<details><summary>riemanndb-durability</summary><pre>usage: riemanndb-durability [-h] --board {raspberry-pi,jetson}
+                            [--batches BATCHES] [--receipt RECEIPT]
+                            {write,verify} database
+
+Board-only durability witness. External test equipment records power events.
+
+positional arguments:
+  {write,verify}
+  database
+
+options:
+  -h, --help            show this help message and exit
+  --board {raspberry-pi,jetson}
+  --batches BATCHES
+  --receipt RECEIPT     last complete JSON receipt saved off board
+</pre></details>
+<details><summary>riemanndb-endurance</summary><pre>usage: riemanndb-endurance [-h] --directory DIRECTORY
+                           (--duration {24h,72h,7d} | --seconds SECONDS)
+                           [--profile {auto,generic,jetson,raspberry-pi}]
+                           [--require-board] [--wear-counter WEAR_COUNTER]
+                           [--max-wear-delta MAX_WEAR_DELTA]
+                           [--production-retention] [--batch BATCH] [--hz HZ]
+                           [--payload-bytes PAYLOAD_BYTES]
+                           [--checkpoint CHECKPOINT] [--max-p99-ms MAX_P99_MS]
+                           [--min-rows-s MIN_ROWS_S]
+
+Sustained ingestion on disposable files using elapsed time and actual board
+detection.
+
+options:
+  -h, --help            show this help message and exit
+  --directory DIRECTORY
+  --duration {24h,72h,7d}
+  --seconds SECONDS
+  --profile {auto,generic,jetson,raspberry-pi}
+  --require-board
+  --wear-counter WEAR_COUNTER
+  --max-wear-delta MAX_WEAR_DELTA
+  --production-retention
+  --batch BATCH
+  --hz HZ
+  --payload-bytes PAYLOAD_BYTES
+  --checkpoint CHECKPOINT
+  --max-p99-ms MAX_P99_MS
+  --min-rows-s MIN_ROWS_S
+</pre></details>
+<details><summary>riemanndb-acceptance</summary><pre>usage: riemanndb-acceptance [-h] --directory DIRECTORY [--cycles CYCLES]
+                            [--backend {auto,python,rust}]
+                            [--key-file KEY_FILE]
+                            [--max-write-ms MAX_WRITE_MS]
+                            [--max-search-ms MAX_SEARCH_MS]
+
+Run a repeatable storage acceptance drill using only disposable files.
+
+options:
+  -h, --help            show this help message and exit
+  --directory DIRECTORY
+  --cycles CYCLES
+  --backend {auto,python,rust}
+  --key-file KEY_FILE
+  --max-write-ms MAX_WRITE_MS
+                        p95 limit per batch of 16
+  --max-search-ms MAX_SEARCH_MS
+                        p95 limit per filtered query
+</pre></details>
+<details><summary>riemanndb-admin</summary><pre>usage: riemanndb-admin [-h] [--audit]
+                       {diagnose,protect,drill,rollout,rollback,storage,status,metrics,check,backup,restore,upgrade,maintain,rebuild,compact}
+                       ...
+
+Inspect and maintain a local RiemannDB file. No network listener.
+
+positional arguments:
+  {diagnose,protect,drill,rollout,rollback,storage,status,metrics,check,backup,restore,upgrade,maintain,rebuild,compact}
+    diagnose            read-only health and space alerts
+    protect             make and restore-test periodic snapshots
+    drill               restore and check a backup in a disposable directory
+    rollout             prepare a new offline database slot
+    rollback            revert an unchanged offline rollout directory
+    storage             main file page breakdown and shared budget
+    status              read-only quick check, capacity and counts
+    metrics             read-only Prometheus storage gauges
+    check               verify indexes, checksums and database invariants
+    backup              write a verified snapshot to a new file
+    restore             restore a trusted backup to a new file
+    upgrade             upgrade a trusted database into a new, verified file
+    maintain            run a retention pass including expiry and eviction
+    rebuild             recreate text and spatial indexes
+    compact             return unused pages to the filesystem
+
+options:
+  -h, --help            show this help message and exit
+  --audit               write JSON audit events to stderr
+
+usage: riemanndb-admin diagnose [-h] [--key-file KEY_FILE] [--warn-at WARN_AT]
+                                [--min-free-bytes MIN_FREE_BYTES]
+                                database
+
+read-only health and space alerts
+
+positional arguments:
+  database
+
+options:
+  -h, --help            show this help message and exit
+  --key-file KEY_FILE   owner-only file containing 32 raw bytes
+  --warn-at WARN_AT
+  --min-free-bytes MIN_FREE_BYTES
+
+usage: riemanndb-admin protect [-h] [--key-file KEY_FILE] [--keep KEEP]
+                               [--interval INTERVAL] [--cycles CYCLES]
+                               database destination
+
+make and restore-test periodic snapshots
+
+positional arguments:
+  database
+  destination
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE  owner-only file containing 32 raw bytes
+  --keep KEEP
+  --interval INTERVAL
+  --cycles CYCLES      0 repeats until stopped
+
+usage: riemanndb-admin drill [-h] [--key-file KEY_FILE] database destination
+
+restore and check a backup in a disposable directory
+
+positional arguments:
+  database
+  destination
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE  owner-only file containing 32 raw bytes
+
+usage: riemanndb-admin rollout [-h] [--key-file KEY_FILE] database destination
+
+prepare a new offline database slot
+
+positional arguments:
+  database
+  destination
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE  owner-only file containing 32 raw bytes
+
+usage: riemanndb-admin rollback [-h] [--key-file KEY_FILE] database
+
+revert an unchanged offline rollout directory
+
+positional arguments:
+  database
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE  owner-only file containing 32 raw bytes
+
+usage: riemanndb-admin storage [-h] [--key-file KEY_FILE] database
+
+main file page breakdown and shared budget
+
+positional arguments:
+  database
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE  owner-only file containing 32 raw bytes
+
+usage: riemanndb-admin status [-h] [--key-file KEY_FILE]
+                              [--database-bytes DATABASE_BYTES]
+                              [--warn-at RATIO]
+                              database
+
+read-only quick check, capacity and counts
+
+positional arguments:
+  database
+
+options:
+  -h, --help            show this help message and exit
+  --key-file KEY_FILE   owner-only file containing 32 raw bytes
+  --database-bytes DATABASE_BYTES
+                        writer&#x27;s main file limit for reporting only
+  --warn-at RATIO       exit 3 at or above this fraction of the logical budget
+                        or supplied page limit
+
+usage: riemanndb-admin metrics [-h] [--key-file KEY_FILE]
+                               [--database-bytes DATABASE_BYTES]
+                               database
+
+read-only Prometheus storage gauges
+
+positional arguments:
+  database
+
+options:
+  -h, --help            show this help message and exit
+  --key-file KEY_FILE   owner-only file containing 32 raw bytes
+  --database-bytes DATABASE_BYTES
+                        writer&#x27;s main file limit for reporting only
+
+usage: riemanndb-admin check [-h] [--key-file KEY_FILE] database
+
+verify indexes, checksums and database invariants
+
+positional arguments:
+  database
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE  owner-only file containing 32 raw bytes
+
+usage: riemanndb-admin backup [-h] [--key-file KEY_FILE]
+                              [--destination-key-file DESTINATION_KEY_FILE]
+                              database destination
+
+write a verified snapshot to a new file
+
+positional arguments:
+  database
+  destination
+
+options:
+  -h, --help            show this help message and exit
+  --key-file KEY_FILE   owner-only file containing 32 raw bytes
+  --destination-key-file DESTINATION_KEY_FILE
+
+usage: riemanndb-admin restore [-h] [--key-file KEY_FILE] database destination
+
+restore a trusted backup to a new file
+
+positional arguments:
+  database
+  destination
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE  owner-only file containing 32 raw bytes
+
+usage: riemanndb-admin upgrade [-h] [--key-file KEY_FILE] database destination
+
+upgrade a trusted database into a new, verified file
+
+positional arguments:
+  database
+  destination
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE  owner-only file containing 32 raw bytes
+
+usage: riemanndb-admin maintain [-h] [--key-file KEY_FILE]
+                                [--max-rows MAX_ROWS]
+                                database
+
+run a retention pass including expiry and eviction
+
+positional arguments:
+  database
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE  owner-only file containing 32 raw bytes
+  --max-rows MAX_ROWS
+
+usage: riemanndb-admin rebuild [-h] [--key-file KEY_FILE] database
+
+recreate text and spatial indexes
+
+positional arguments:
+  database
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE  owner-only file containing 32 raw bytes
+
+usage: riemanndb-admin compact [-h] [--key-file KEY_FILE] database
+
+return unused pages to the filesystem
+
+positional arguments:
+  database
+
+options:
+  -h, --help           show this help message and exit
+  --key-file KEY_FILE  owner-only file containing 32 raw bytes
+</pre></details>
+<details><summary>riemanndb-device</summary><pre>usage: riemanndb-device [-h] --directory DIRECTORY
+                        [--profile {auto,generic,raspberry-pi,jetson}]
+                        [--require-board] [--key-file KEY_FILE]
+
+Board-aware budgets and a disposable on-device storage acceptance test.
+
+options:
+  -h, --help            show this help message and exit
+  --directory DIRECTORY
+  --profile {auto,generic,raspberry-pi,jetson}
+  --require-board
+  --key-file KEY_FILE
+</pre></details>
+<details><summary>riemanndb-ros2</summary><pre>riemanndb-ros2 --ros-args -p database:=robot.db -p robot_id:=robot
+def configure(node):
+    from nav_msgs.msg import Odometry
+    from rcl_interfaces.msg import ParameterDescriptor
+    from rclpy.qos import qos_profile_sensor_data
+    from sensor_msgs.msg import CompressedImage, Imu
+
+    def param(name, default):
+        return node.declare_parameter(name, default, ParameterDescriptor(read_only=True)).value
+
+    path = Path(param(&quot;database&quot;, &quot;robot.db&quot;)).expanduser()
+    key_file = param(&quot;key_file&quot;, &quot;&quot;)
+    profile = profile_for(param(&quot;profile&quot;, &quot;auto&quot;))
+    recorder = Recorder(
+        path,
+        profile,
+        key=read_key_file(Path(key_file).expanduser()) if key_file else None,
+        robot=param(&quot;robot_id&quot;, &quot;robot&quot;),
+        max_pose_age_s=param(&quot;max_pose_age_s&quot;, 0.25),
+    )
+
+    timeout = param(&quot;submit_timeout_s&quot;, 0.0)
+
+    def make_callback(kind, topic):
+        def receive(message):
+            recorder.submit(kind, topic, message, timeout_s=timeout)
+
+        return receive
+
+    try:
+        for kind, cls, default in (
+            (&quot;odometry&quot;, Odometry, &quot;/odom&quot;),
+            (&quot;image&quot;, CompressedImage, &quot;/camera/image/compressed&quot;),
+            (&quot;imu&quot;, Imu, &quot;/imu/data&quot;),
+        ):
+            topic = param(kind + &quot;_topic&quot;, default)
+            if topic:
+                resolved = node.resolve_topic_name(topic)
+
+                node.create_subscription(
+                    cls, topic, make_callback(kind, resolved), qos_profile_sensor_data
+                )
+
+        def report():
+            node.get_logger().info(json.dumps(recorder.stats()))
+
+        node.create_timer(5.0, report)
+        node.get_logger().info(f&quot;Recording locally with {profile.name} limits&quot;)
+    except BaseException:
+        recorder.close()
+        raise
+    return recorder
+</pre></details>
+<details><summary>riemanndb-studio</summary><pre>usage: riemanndb-studio [-h] [--port PORT] [--key-file KEY_FILE]
+                        database [database ...]
+
+Browse trusted local robot databases without changing memory strength.
+
+positional arguments:
+  database
+
+options:
+  -h, --help           show this help message and exit
+  --port PORT
+  --key-file KEY_FILE
+</pre></details></main>
+<script>document.querySelector('input').oninput=e=>document.querySelectorAll('details').forEach(d=>d.hidden=!d.querySelector('summary').textContent.toLowerCase().includes(e.target.value.toLowerCase()))</script></html>
