@@ -68,3 +68,12 @@ Do not distribute raw databases as diagnostic bundles.
 
 当前为试点版本。模型权重、板卡功耗、断电恢复和长期运行需由目标环境单独验收。
 未发布到 PyPI，未承诺 LTS 周期。离线包仅覆盖核心及 Rust 扩展。
+
+## Installation profiles
+
+Use `pip install .` for the offline Python core, `pip install '.[native]'`
+with a matching wheelhouse for vector acceleration, or `pip install '.[all]'`
+with a resolver and platform support for all optional providers. The last
+profile may download large ML runtimes. Model weights are a separate step.
+Run `python -m pip check` after installation and verify the backend with
+`python -c 'from riemanndb import MemoryDB; print(MemoryDB(":memory:").backend)'`.

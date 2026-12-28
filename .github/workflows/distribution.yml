@@ -30,6 +30,8 @@ jobs:
           python -m venv /tmp/offline
           /tmp/offline/bin/python -m pip install --no-index --find-links dist 'riemanndb[native]'
           /tmp/offline/bin/python -I -c 'import riemanndb_native, riemanndb'
+          /tmp/offline/bin/python -I -c "from riemanndb import MemoryDB; db=MemoryDB(x27:memory:x27, backend=x27rustx27); assert db.get(db.remember(x27probex27)).text == x27probex27; db.close()"
+          /tmp/offline/bin/python -m pip check
           /tmp/offline/bin/python -m benchmarks.vector_search --rows 600 --dim 16 --queries 5 --min-recall 0.8
           cyclonedx-py environment /tmp/offline/bin/python -o dist/python.cdx.json
           cargo metadata --manifest-path native/Cargo.toml --locked --format-version 1 > dist/cargo.json
