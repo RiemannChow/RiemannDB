@@ -1,0 +1,30 @@
+name: Investigate performance
+description: Investigate performance with reproducible context
+body:
+  - type: markdown
+    attributes:
+      value: Use synthetic data only. Report security concerns privately. Never post credentials or device logs with personal data.
+  - type: textarea
+    id: field-0
+    attributes:
+      label: "CPU, OS, SDK and native versions"
+    validations:
+      required: true
+  - type: textarea
+    id: field-1
+    attributes:
+      label: "Dimensions, rows, filters and concurrency"
+    validations:
+      required: true
+  - type: textarea
+    id: field-2
+    attributes:
+      label: "Reproduction command and raw timing summary"
+    validations:
+      required: true
+  - type: textarea
+    id: field-3
+    attributes:
+      label: "Recall baseline and comparison"
+    validations:
+      required: true
