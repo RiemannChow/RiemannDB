@@ -1,0 +1,72 @@
+name: Release packages
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: release-${{ github.ref }}
+jobs:
+  wheels:
+    uses: ./.github/workflows/wheels.yml
+  prepare:
+    needs: wheels
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check tag and run release tests
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "v$(python -c 'import riemanndb;print(riemanndb.__version__)')"
+            git merge-base --is-ancestor HEAD origin/main
+          fi
+          python -m unittest discover
+          python -m pip install build twine
+          python -m build --wheel
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: dist
+          merge-multiple: true
+      - name: Check both distributions
+        run: |
+          test "$(find dist -name '*.whl' | wc -l)" -eq 6
+          twine check dist/*.whl
+          cd dist && sha256sum *.whl > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distribution
+          path: dist/
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distribution
+          path: dist
+      - run: cd dist && sha256sum -c SHA256SUMS && mv SHA256SUMS ..
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: dist/*.whl
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+      - name: Publish release notes and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.whl SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
