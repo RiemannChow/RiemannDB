@@ -1,0 +1,7 @@
+cff-version: 1.2.0
+message: Please cite this software and the commit used for your experiments.
+title: RiemannDB
+authors:
+  - name: RiemannDB contributors
+repository-code: https://github.com/RiemannChow/RiemannDB
+license: Apache-2.0
