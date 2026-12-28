@@ -38,7 +38,7 @@
       <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" stroke="none" d="M12 .6A11.6 11.6 0 0 0 8.33 23.2c.58.1.8-.25.8-.56v-2.2c-3.25.7-3.93-1.38-3.93-1.38-.53-1.34-1.3-1.7-1.3-1.7-1.06-.72.09-.71.09-.71 1.17.08 1.78 1.2 1.78 1.2 1.05 1.79 2.75 1.28 3.42.98.11-.76.42-1.28.75-1.58-2.59-.29-5.32-1.29-5.32-5.78 0-1.27.46-2.33 1.2-3.14-.12-.3-.52-1.5.12-3.09 0 0 .98-.31 3.2 1.2a11 11 0 0 1 5.82 0c2.22-1.51 3.2-1.2 3.2-1.2.64 1.59.24 2.79.12 3.09.74.81 1.2 1.87 1.2 3.14 0 4.5-2.74 5.48-5.34 5.77.42.36.79 1.07.79 2.15v3.25c0 .31.22.66.81.55A11.6 11.6 0 0 0 12 .6Z"/></svg></a>
     <button id="menu" aria-label="章节目录" aria-expanded="false" aria-controls="chapters"><svg width="21" height="21" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
   </div>
-  <div id="chapters" hidden><a href="#start">快速接入</a><a href="#replay">查询回放</a><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#release-2-0">从观察到记忆</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#acceptance">1.0 升级与上线验收</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a></div>
+  <div id="chapters" hidden><a href="#start">快速接入</a><a href="#replay">查询回放</a><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#release-2-0">从观察到记忆</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#benchmarks">性能报告</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#acceptance">1.0 升级与上线验收</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a></div>
 </nav>
 <div id="progress"></div>
 </header>
@@ -67,7 +67,7 @@
 </section>
 </div>
 <div class="docs wrap">
-<aside><div><strong>开始使用</strong><a href="#start">快速接入</a><a href="#replay">查询回放</a><strong>工作原理</strong><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><strong>参考资料</strong><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#release-2-0">从观察到记忆</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#acceptance">1.0 升级与上线验收</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">查看源代码 ↗</a></div></aside>
+<aside><div><strong>开始使用</strong><a href="#start">快速接入</a><a href="#replay">查询回放</a><strong>工作原理</strong><a href="#architecture">整体架构</a><a href="#design">核心设计</a><a href="#integration">设备集成</a><strong>参考资料</strong><a href="#hardware">ROS 2 与板端自检</a><a href="#api">Python API</a><a href="#release-2-0">从观察到记忆</a><a href="#evidence">证据链与冲突推理</a><a href="#vector-search">向量检索</a><a href="#benchmarks">性能报告</a><a href="#resources">设备预算</a><a href="#security">加密与隐私删除</a><a href="#sync">多设备离线同步</a><a href="#operations">运行监控与维护</a><a href="#recovery">备份与恢复</a><a href="#acceptance">1.0 升级与上线验收</a><a href="#limits">部署边界</a><a href="#faq">常见问题</a><a class="source" href="https://github.com/RiemannChow/RiemannDB">查看源代码 ↗</a></div></aside>
 <article>
 <section id="start">
 <div class="kicker">指南 &nbsp;/&nbsp; 01</div>
@@ -343,6 +343,24 @@ with MemoryDB(":memory:") as db:
 <p>每个连接按模型空间调用 <code>build_vector_index(space="default")</code>，返回索引的向量数。<code>approximate=True</code> 需要先建索引。<code>ef_search</code> 在 1 到 768 之间，默认 512。增大它通常能减少漏召回，也会增加延迟。</p>
 <p>HNSW 用余弦相似度筛选候选，检索时复核所有条件，并对索引建立后写入的向量精确打分。最终排序中，归一化相似度占 80%，记忆强度占 20%。过滤后不足指定条数时，自动执行完整的精确检索。近似模式可能漏掉高强度记忆。需要完整排名时使用精确模式。</p>
 <p>索引独立占用内存，每个向量约占维度数 × 4 字节，另需图结构空间。删除立即影响后续查询，旧向量仍可能留在各连接的索引中。调用 <code>drop_vector_index("cam")</code>、重建或关闭连接可释放索引。使用 <code>build_vector_index("cam", persist=True)</code> 将图结构存入数据库。重新打开后用 <code>load_vector_index("cam")</code> 读取向量并校验图结构。索引缺失抛出 LookupError，旧向量已删除、已量化或图损坏时抛出 ValueError。此时重建或使用精确模式。使用 <code>drop_vector_index("cam", persistent=True)</code> 一并删除持久化副本。</p>
+<h3 id="benchmarks">性能报告</h3>
+<p>以高召回配置 <code>ef_search=128</code> 查询前 10 个 ID，主分支基线为 <strong>4,905 QPS</strong>，<a href="https://github.com/RiemannChow/RiemannDB/pull/37">PR #37</a> 实验版本为 <strong>11,427 QPS</strong>。两者在这组查询中均命中全部参考结果。实验数据单独列出，点击版本查看原始记录。</p>
+<div class="bench-scroll" tabindex="0" role="region" aria-label="性能报告">
+<table><thead><tr><th>版本</th><th>ef</th><th>QPS</th><th>P95 (ms)</th><th>Recall@10</th></tr></thead>
+<tbody>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/dabf3e49e5ebe97f9a00d9369e20f16b927162bb/benchmarks/results/ann-ids/">main</a></td><td>32</td><td>7,929</td><td>0.141</td><td>98.95%</td></tr>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/dabf3e49e5ebe97f9a00d9369e20f16b927162bb/benchmarks/results/ann-ids/">main</a></td><td>128</td><td>4,905</td><td>0.238</td><td>100.00%</td></tr>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/40c016557bedc5fa20f101325e43b0179f4535f3/benchmarks/results/clustered-ann/">PR #37</a></td><td>32</td><td>11,895</td><td>0.103</td><td>100.00%</td></tr>
+<tr><td><a href="https://github.com/RiemannChow/RiemannDB/tree/40c016557bedc5fa20f101325e43b0179f4535f3/benchmarks/results/clustered-ann/">PR #37</a></td><td>128</td><td>11,427</td><td>0.124</td><td>100.00%</td></tr>
+</tbody></table>
+</div>
+<p>在 x86_64 Mac 上使用 Python 3.12.2 和 Rust 发布构建，向文件数据库写入 1 万条 128 维合成向量，分为 32 簇。单客户端串行调用 <code>search_ids</code>，无过滤，固定时钟。每轮预热 10 次、计时 200 次，各列取三轮中位数。QPS 按平均查询耗时的倒数计算，Recall@10 以精确余弦检索为基准。</p>
+<p>PR #37 在分群清晰且记忆强度一致时可整组扫描候选，分群不明确时回退到 HNSW。另用三个随机种子各测 1,000 次，ef=128 时为 10,728–11,598 QPS，召回率均为 100%。预热包含分组成本。完整记忆对象在原测试中为 2,037 QPS。请用真实数据在目标设备复测。</p>
+<p>在对应提交的仓库根目录运行以下命令，需已安装 Rust 工具链。切换版本后重新安装原生扩展。</p>
+<pre><code>python -m pip install numpy==1.26.4 ./native
+export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+python -m benchmarks.file_vectors</code></pre>
+<h3 id="benchmark-512">历史测试 · 512 维向量</h3>
 <p><a href="https://github.com/RiemannChow/RiemannDB/blob/main/benchmarks/README.zh-CN.md">复现基准测试 ↗</a>　每组 1 万条 512 维合成向量，预热后各查询 20 次，检索前 10 条。下表为一台 x86_64 Mac 上的 P95 延迟与召回率。请在目标硬件上用真实向量复测。</p>
 <table><thead><tr><th>指标</th><th>聚类向量</th><th>均匀向量</th></tr></thead>
 <tbody>
