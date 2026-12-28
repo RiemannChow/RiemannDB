@@ -1,0 +1,26 @@
+name: Offline container
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['Dockerfile', '.dockerignore', '.github/workflows/container.yml']
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: |
+          docker build -t riemanndb:local .
+          docker run --rm --network none --entrypoint python riemanndb:local -c "from riemanndb import MemoryDB; db=MemoryDB('demo.db'); assert db.remember('test')==1; db.check_integrity(); db.close()"
+          docker run --rm --network none riemanndb:local status --help
+          docker save riemanndb:local | gzip > riemanndb-amd64.tar.gz
+          sha256sum riemanndb-amd64.tar.gz > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-linux-amd64
+          path: |
+            riemanndb-amd64.tar.gz
+            SHA256SUMS
