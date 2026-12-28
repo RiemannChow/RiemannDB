@@ -21,6 +21,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python -m benchmarks.render_pages
+      - run: python -m tools.reference
       - run: python -m unittest tests.test_docs tests.test_benchmark_pages
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
