@@ -1,0 +1,47 @@
+name: Retrieval regression
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['riemanndb/**', 'native/**', 'benchmarks/**', '.github/workflows/performance.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OMP_NUM_THREADS: '1'
+      OPENBLAS_NUM_THREADS: '1'
+      MKL_NUM_THREADS: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          path: base
+          ref: ${{ github.event.pull_request.base.sha || 'main' }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Compare matched environments
+        run: |
+          mkdir results
+          for tree in base candidate; do
+            python -m venv "$tree/venv"
+            "$tree/venv/bin/python" -m pip install numpy==1.26.4 "./$tree/native"
+          done
+          for i in 0 1 2; do
+            for tree in base candidate; do
+              (cd "$tree" && venv/bin/python -m benchmarks.file_vectors) > "results/$tree-$i.json"
+            done
+          done
+          cd candidate
+          python -m benchmarks.regression ../results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: comparison
+          path: results/*.json
