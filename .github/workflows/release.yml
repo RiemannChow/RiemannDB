@@ -1,0 +1,121 @@
+name: Release packages
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency: release-${{ github.ref }}
+jobs:
+  inputs:
+    runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.lookup.outputs.source }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Locate an identical tested wheel set for PR assembly only
+        id: lookup
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          runs=$(gh api "$api/workflows/wheels.yml/runs?status=success&per_page=25" \
+            --jq '.workflow_runs[] | select(.head_repository.full_name == .repository.full_name) | [.id,.head_sha] | @tsv')
+          while read -r run commit; do
+            [[ -n "$commit" ]] || continue
+            git merge-base --is-ancestor "$commit" "$BASE" || continue
+            git diff --quiet "$commit" HEAD -- native .github/workflows/wheels.yml tests/test_scan_buffer.py || continue
+            count=$(gh api "$api/runs/$run/artifacts" --jq '[.artifacts[] | select(.expired == false and (.name | startswith("native-")))] | length')
+            [[ "$count" == 5 ]] || continue
+            echo "source=$run" >> "$GITHUB_OUTPUT"
+            echo "Reusing tested native packages from $commit (Actions run $run)" >> "$GITHUB_STEP_SUMMARY"
+            break
+          done <<< "$runs"
+  wheels:
+    needs: inputs
+    if: needs.inputs.outputs.source == ''
+    uses: ./.github/workflows/wheels.yml
+  prepare:
+    needs: [inputs, wheels]
+    if: >-
+      !cancelled() && needs.inputs.result == 'success' &&
+      (needs.wheels.result == 'success' ||
+      (github.event_name == 'pull_request' && needs.inputs.outputs.source != ''))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Check tag and run release tests
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "v$(python -c 'import riemanndb;print(riemanndb.__version__)')"
+            git merge-base --is-ancestor HEAD origin/main
+          fi
+          python -m unittest discover
+          python -m pip install build twine
+          python -m build --wheel
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.inputs.outputs.source || github.run_id }}
+          pattern: native-*
+          path: dist
+          merge-multiple: true
+      - name: Check both distributions
+        run: |
+          test "$(find dist -name '*.whl' | wc -l)" -eq 6
+          python - <<'PY'
+          from pathlib import Path
+          from packaging.utils import parse_wheel_filename
+          from riemanndb import __version__
+          wheels = [parse_wheel_filename(p.name) for p in Path("dist").glob("*.whl")]
+          assert all(str(v) == __version__ for _,v,_,_ in wheels)
+          assert sorted(n for n,_,_,_ in wheels) == ["riemanndb"] + ["riemanndb-native"] * 5
+          platforms = {t.platform for _,_,_,tags in wheels for t in tags}
+          for prefix, suffix in [("macosx","arm64"),("macosx","x86_64"),("manylinux","aarch64"),("manylinux","x86_64"),("win","amd64")]:
+              assert any(p.startswith(prefix) and p.endswith(suffix) for p in platforms), platforms
+          PY
+          twine check dist/*.whl
+          cd dist && sha256sum *.whl > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distribution
+          path: dist/
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: prepare
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: distribution
+          path: dist
+      - run: cd dist && sha256sum -c SHA256SUMS && mv SHA256SUMS ..
+      - uses: actions/attest-build-provenance@v3
+        with:
+          subject-path: dist/*.whl
+      - uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+      - name: Publish release notes and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.whl SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
